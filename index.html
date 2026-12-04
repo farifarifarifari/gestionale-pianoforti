@@ -1468,6 +1468,11 @@ let contrattoForm={
   durataAnni:1,trasportoConsegna:'',trasportoRitiro:'',
   tipoContratto:'standard',dataInizio:'',luogo:''
 };
+// Frase accanto al costo del trasporto di consegna. Nel modello su Drive non c'e' piu':
+// la aggiunge l'app in coda all'importo quando la casellina e' spuntata.
+const NOTA_SCONTO_TRASPORTO='(Scontato per Pagamento Anticipato dell’Annualità di Noleggio)';
+// Finche' non si tocca la casellina segue il tipo di rata: spuntata solo con le rate annuali anticipate.
+function scontoTrasportoAttivo(f){return typeof f.scontoTrasporto==='boolean'?f.scontoTrasporto:f.tipoRata==='annuale';}
 let contrattoStep=1;
 let contrattoClienteSearch='';
 
@@ -1655,6 +1660,7 @@ function selezionaClienteContratto(id){
     finitura:finitura||contrattoForm.finitura,
     canone,
     trasportoConsegna:trasporto,
+    scontoTrasporto:undefined,
     silent:silentM,
   };
   contrattoClienteSearch='';
@@ -1708,6 +1714,8 @@ function renderContrattiStep2(num){
       onchange="contrattoForm.durataAnni=parseInt(this.value)"
       style="width:60px;border:0.5px solid #e0e0e0;border-radius:6px;padding:4px 8px;font-size:13px"/></div>`;
   h+=campoInput('Trasporto consegna €',f.trasportoConsegna,"contrattoForm.trasportoConsegna=this.value",'number');
+  h+=`<div class="summary-row"><span>Scrivi «scontato per pagamento annuale anticipato»</span>
+    <input type="checkbox" ${scontoTrasportoAttivo(f)?'checked':''} onchange="contrattoForm.scontoTrasporto=this.checked"/></div>`;
   h+=campoInput('Trasporto ritiro €',f.trasportoRitiro,"contrattoForm.trasportoRitiro=this.value",'number');
   h+=`<div class="section-title" style="margin-top:14px">Tipo contratto</div>
     <div style="display:flex;gap:8px;margin-bottom:14px">
@@ -1768,7 +1776,7 @@ function renderContrattiStep3(num){
       <b>Canone:</b> € ${canoneM}/mese (€ ${f.canone} annui)<br>
       <b>Rate:</b> ${rataLabel} — € ${rataImporto} cadauna<br>
       <b>Durata:</b> ${f.durataAnni} anno/i &nbsp; <b>Contratto:</b> ${f.tipoContratto==='scalare'?'A scalare':'Standard'}<br>
-      <b>Trasporto consegna:</b> € ${f.trasportoConsegna||0} &nbsp; <b>Ritiro:</b> € ${f.trasportoRitiro||0}<br>
+      <b>Trasporto consegna:</b> € ${f.trasportoConsegna||0}${scontoTrasportoAttivo(f)?' (scontato per pagamento annuale anticipato)':''} &nbsp; <b>Ritiro:</b> € ${f.trasportoRitiro||0}<br>
       <b>Data:</b> ${dataFmt} &nbsp; <b>Luogo:</b> ${f.luogo}
     </div>
     <button class="btn-primary" onclick="generaContratto()" id="btn-genera">Genera e salva su Drive</button>
@@ -1816,7 +1824,7 @@ async function generaContratto(){
       canone_mensile:String(canoneM)+'.00',
       tipo_rata:rataLabel,
       durata:f.durataAnni,
-      trasporto_consegna:f.trasportoConsegna||'0',
+      trasporto_consegna:(f.trasportoConsegna||'0')+(scontoTrasportoAttivo(f)?'  '+NOTA_SCONTO_TRASPORTO:''),
       trasporto_ritiro:f.trasportoRitiro||'0',
       tipo_contratto:f.tipoContratto,
       data_inizio:f.dataInizio,
