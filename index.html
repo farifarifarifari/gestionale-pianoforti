@@ -4324,7 +4324,7 @@ function renderPrimaNota(){
    Lo sfondo sostituito NON c'e' ancora: si decide dopo la prova sulle foto vere. */
 const FT_RADICE='FOTO PIANOFORTI',FT_LATO=800,FT_PESO=100*1024;
 const FT_STATI=[['D','Deposito','in deposito'],['N','Noleggio','a noleggio'],['V','Venduti','venduti'],['T','Tutti','in elenco']];
-var ftStato='D',ftMarca='',ftIndice=null,ftAperto=null,ftFoto=null,ftQ='',ftFiltro='senza',ftMsg='',ftErr='',ftLavoro='',ftAnte={},ftNuovo=false,ftCaricoIndice=false;
+var ftStato='D',ftMarca='',ftIndice=null,ftAperto=null,ftFoto=null,ftQ='',ftFiltro='senza',ftMsg='',ftErr='',ftLavoro='',ftAnte={},ftNuovo=false,ftCaricoIndice=false,ftBlob={};
 
 function ftPulito(s){return String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,' ').trim();}
 function ftChiave(p){var m=ftPulito(p.matricola).replace(/ /g,''); return m?m:('n'+p.numero);}
@@ -4386,7 +4386,7 @@ async function ftRileggi(){
     l.sort(function(a,b){return a.name<b.name?-1:1;});
     if(ftAperto!==p) return;
     ftFoto=l; c.n=l.length; lsSet('pf_foto_indice',ftIndice); render();
-    for(var i=0;i<l.length;i++){ if(!ftAnte[l[i].id]){ var b=await (await ftDrive('https://www.googleapis.com/drive/v3/files/'+l[i].id+'?alt=media')).blob(); ftAnte[l[i].id]=URL.createObjectURL(b); if(ftAperto===p) render(); } }
+    for(var i=0;i<l.length;i++){ if(!ftAnte[l[i].id]||!ftBlob[l[i].id]){ var b=await (await ftDrive('https://www.googleapis.com/drive/v3/files/'+l[i].id+'?alt=media')).blob(); ftBlob[l[i].id]=b; if(!ftAnte[l[i].id]) ftAnte[l[i].id]=URL.createObjectURL(b); if(ftAperto===p) render(); } }
   }catch(e){ ftErr=String(e&&e.message||e); render(); }
 }
 
@@ -4453,15 +4453,24 @@ async function ftCestina(id){
 /* Manda le foto: sul telefono si apre la scelta delle app (WhatsApp), con le foto gia' allegate. */
 async function ftManda(){
   var p=ftAperto; if(!p||!ftFoto||!ftFoto.length||ftLavoro) return;
-  ftErr=''; ftLavoro='Preparo le foto da mandare…'; render();
-  try{
-    var files=[];
-    for(var i=0;i<ftFoto.length;i++){ var b=await (await ftDrive('https://www.googleapis.com/drive/v3/files/'+ftFoto[i].id+'?alt=media')).blob(); files.push(new File([b],ftFoto[i].name,{type:'image/jpeg'})); }
-    ftLavoro='';
-    if(navigator.canShare&&navigator.canShare({files:files})){ render(); await navigator.share({files:files,text:[p.marca,p.modello,p.matricola?'matr. '+p.matricola:''].filter(Boolean).join(' ')}); }
-    else { ftErr='Da qui non posso aprire WhatsApp con le foto allegate (succede sul computer). Apri la cartella su Drive e trascina le foto in WhatsApp Web, oppure fallo dal telefono.'; }
-  }catch(e){ if(!(e&&e.name==='AbortError')) ftErr=String(e&&e.message||e); }
-  ftLavoro=''; render();
+  ftErr=''; ftMsg='';
+  /* Il telefono apre la condivisione solo SUBITO dopo un tocco: se prima devo scaricare le foto il tocco "scade" e non si apre niente.
+     Per questo le foto restano in memoria da quando si apre il pianoforte (ftBlob) e qui non si aspetta nulla prima di condividere. */
+  var mancano=ftFoto.filter(function(f){return !ftBlob[f.id];});
+  if(mancano.length){
+    ftLavoro='Preparo le foto da mandare…'; render();
+    try{ for(var i=0;i<mancano.length;i++){ if(!ftBlob[mancano[i].id]) ftBlob[mancano[i].id]=await (await ftDrive('https://www.googleapis.com/drive/v3/files/'+mancano[i].id+'?alt=media')).blob(); } ftMsg='Foto pronte: tocca di nuovo «Manda le foto».'; }
+    catch(e){ ftErr=String(e&&e.message||e); }
+    ftLavoro=''; render(); return;
+  }
+  var files=ftFoto.map(function(f){return new File([ftBlob[f.id]],f.name,{type:'image/jpeg'});});
+  if(!(navigator.canShare&&navigator.canShare({files:files}))){ ftErr='Da qui non posso aprire WhatsApp con le foto allegate (succede sul computer). Apri la cartella su Drive e trascina le foto in WhatsApp Web, oppure fallo dal telefono.'; render(); return; }
+  try{ await navigator.share({files:files,text:[p.marca,p.modello,p.matricola?'matr. '+p.matricola:''].filter(Boolean).join(' ')}); }
+  catch(e){
+    if(e&&e.name==='AbortError') return;
+    ftErr=(e&&e.name==='NotAllowedError')?'Il telefono non ha aperto la condivisione: tocca di nuovo «Manda le foto».':String(e&&e.message||e);
+    render();
+  }
 }
 function ftApriNuovo(){
   var g=function(id){var e=document.getElementById(id); return e?e.value.trim():'';};
@@ -4489,7 +4498,7 @@ function renderFoto(){
     else{
       h+='<div class="card"><div class="section-title">'+ftFoto.length+' foto pronte</div><div class="ft-griglia">'+ftFoto.map(function(f){
         return '<div class="ft-f">'+(ftAnte[f.id]?'<img src="'+ftAnte[f.id]+'" alt="">':'<div class="ft-vuota"></div>')+'<button onclick="ftCestina(\''+f.id+'\')" title="Cestina">×</button><span>'+Math.round((+f.size||0)/1024)+' KB</span></div>'; }).join('')+'</div>';
-      h+='<button class="btn-primary" style="margin-top:12px" onclick="ftManda()"'+(ftLavoro?' disabled':'')+'>Manda le foto (WhatsApp)</button>';
+      h+='<button class="btn-primary" style="margin-top:12px" onclick="ftManda()"'+(ftLavoro?' disabled':'')+'>'+(ftFoto.some(function(f){return !ftBlob[f.id];})?'Manda le foto (WhatsApp) · le sto caricando…':'Manda le foto (WhatsApp)')+'</button>';
       if(c) h+='<a class="btn-secondary" style="display:block;text-align:center;text-decoration:none" href="https://drive.google.com/drive/folders/'+c.id+'" target="_blank" rel="noopener">Apri la cartella su Drive</a>';
       h+='</div>';
     }
