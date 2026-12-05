@@ -1055,11 +1055,12 @@ function schemaPrezzi(p){
 function openPianoDetail(num){
   const p=pianos.find(x=>x.numero==num);if(!p)return;
   const rows=[['Numero',p.numero],['Stato',p.stato],['Marca',(p.marca||'').trim()],['Modello',p.modello],['Matricola',p.matricola],['Categoria',p.categoria],['Colore',[p.colore,p.finitura].filter(Boolean).join(' ')],['Silent',p.silent==='S'?'Sì':null],['Anno acq.',p.annoAcq?'20'+p.annoAcq:null],['Costo',p.costo&&parseFloat(p.costo)>0?'€ '+eurIt(parseFloat(p.costo)):null],['Canone',p.canone&&parseFloat(p.canone)>0?'€'+Math.round(parseFloat(p.canone))+'/a':null],['Cliente',p.cliente],['Cinese',p.cinese==='C'?'Sì':''],['Note',p.note]].filter(r=>r[1]);
-  document.getElementById('sheet-content').innerHTML=`<button class="close-btn" onclick="closeOverlay()">✕</button><div style="font-size:16px;font-weight:500;margin-bottom:14px">${(p.marca||'').trim()} ${p.modello||''} <span style="color:#666;font-size:13px">#${p.numero}</span></div>${rows.map(([l,v])=>`<div class="detail-row"><span class="detail-label">${l}</span><span style="font-weight:500;text-align:right;max-width:60%">${v}</span></div>`).join('')}${schemaPrezzi(p)}`;
+  document.getElementById('sheet-content').innerHTML=`<button class="close-btn" onclick="closeOverlay()">✕</button><div style="font-size:16px;font-weight:500;margin-bottom:14px">${(p.marca||'').trim()} ${p.modello||''} <span style="color:#666;font-size:13px">#${p.numero}</span></div>${rows.map(([l,v])=>`<div class="detail-row"><span class="detail-label">${l}</span><span style="font-weight:500;text-align:right;max-width:60%">${v}</span></div>`).join('')}<div id="sheet-foto"></div>${schemaPrezzi(p)}`;
   document.getElementById('overlay').style.display='flex';
+  sfApri(p);
 }
 
-function closeOverlay(){document.getElementById('overlay').style.display='none';}
+function closeOverlay(){document.getElementById('overlay').style.display='none'; if(typeof sfPiano!=='undefined') sfPiano=null;}
 function overlayClick(e){if(e.target===document.getElementById('overlay'))closeOverlay();}
 
 function handleExcel(input){
@@ -4322,7 +4323,7 @@ function renderPrimaNota(){
    Marca_Modello_Matricola_NN.jpg. Gli originali a piena risoluzione stanno nella
    sottocartella "originali". Tutto passa dal permesso Drive dell'app (solo i file suoi).
    Lo sfondo sostituito NON c'e' ancora: si decide dopo la prova sulle foto vere. */
-const FT_RADICE='FOTO PIANOFORTI',FT_LATO=800,FT_PESO=100*1024,FT_GRUPPO=10,FT_VERSIONE='5 dicembre, n. 3';
+const FT_RADICE='FOTO PIANOFORTI',FT_LATO=800,FT_PESO=100*1024,FT_GRUPPO=10,FT_VERSIONE='5 dicembre, n. 4';
 const FT_STATI=[['D','Deposito','in deposito'],['N','Noleggio','a noleggio'],['V','Venduti','venduti'],['T','Tutti','in elenco']];
 var ftStato='D',ftMarca='',ftIndice=null,ftAperto=null,ftFoto=null,ftQ='',ftFiltro='senza',ftMsg='',ftErr='',ftLavoro='',ftAnte={},ftNuovo=false,ftCaricoIndice=false,ftBlob={},ftFermo=false;
 
@@ -4474,6 +4475,68 @@ async function ftManda(da){
     render();
   }
 }
+/* ---- Le foto dentro la scheda del pianoforte (Disponibilita' e ovunque si apra la scheda) ----
+   Stesse foto e stessa memoria della sezione Foto (ftAnte, ftBlob): qui si guardano e si mandano,
+   per aggiungerle o toglierle si passa alla sezione Foto con il tasto in fondo. */
+var sfPiano=null,sfFoto=null,sfErr='',sfMsg='',sfFermo=false;
+function sfCollegato(){ return !!lsGet('pf_gtoken')&&tokenBuono(); }
+async function sfApri(p){
+  sfPiano=p; sfFoto=null; sfErr=''; sfMsg=''; sfFermo=false; sfDisegna();
+  if(!sfCollegato()) return;
+  try{
+    if(!ftIndice||!window.ftRiletto){ window.ftRiletto=true; await ftCaricaIndice(); }
+    if(sfPiano!==p) return;
+    if(!ftIndice){ sfFoto=[]; sfErr=ftErr||'Non riesco a leggere l\'elenco delle foto: chiudi la scheda e riaprila.'; sfDisegna(); return; }
+    var c=ftIndice.cartelle[ftChiave(p)];
+    if(!c){ sfFoto=[]; sfDisegna(); return; }
+    var l=await ftElenco("'"+c.id+"' in parents and mimeType='image/jpeg' and trashed=false",'id,name,size');
+    l.sort(function(a,b){return a.name<b.name?-1:1;});
+    if(sfPiano!==p) return;
+    sfFoto=l; sfDisegna();
+    for(var i=0;i<l.length;i++){
+      if(!ftAnte[l[i].id]||!ftBlob[l[i].id]){ var b=await (await ftDrive('https://www.googleapis.com/drive/v3/files/'+l[i].id+'?alt=media')).blob(); ftBlob[l[i].id]=b; if(!ftAnte[l[i].id]) ftAnte[l[i].id]=URL.createObjectURL(b); }
+      if(sfPiano!==p) return;
+      sfDisegna();
+    }
+  }catch(e){ if(sfPiano===p){ sfFermo=true; if(sfFoto===null) sfFoto=[]; sfErr=String(e&&e.message||e); sfDisegna(); } }
+}
+function sfDisegna(){
+  var el=document.getElementById('sheet-foto'),p=sfPiano; if(!el||!p) return;
+  var vecchia=document.getElementById('sf-striscia'),scorri=vecchia?vecchia.scrollLeft:0;
+  var h='<div style="margin:16px 0 8px"><div class="section-title">Foto</div>';
+  if(!sfCollegato()) h+='<div class="pn-nota">Per vedere le foto collegati a Google dalla sezione Sincronizza.</div>';
+  else if(sfFoto===null) h+='<div class="pn-nota">Carico le foto…</div>';
+  else if(!sfFoto.length){ if(!sfErr) h+='<div class="pn-nota">Nessuna foto per questo pianoforte.</div>'; }
+  else{
+    h+='<div id="sf-striscia" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch">'+sfFoto.map(function(f){
+      return ftAnte[f.id]?'<img src="'+ftAnte[f.id]+'" alt="" style="width:132px;height:132px;object-fit:cover;border-radius:8px;flex:0 0 auto">':'<div style="width:132px;height:132px;border-radius:8px;background:#eee;flex:0 0 auto"></div>'; }).join('')+'</div>';
+    var pronte=sfFoto.filter(function(f){return ftBlob[f.id];}).length;
+    if(pronte<sfFoto.length&&!sfFermo) h+='<button class="btn-primary" style="margin-top:8px;opacity:.55" disabled>Preparo le foto da mandare… '+pronte+' di '+sfFoto.length+'</button>';
+    else for(var g=0;g<sfFoto.length;g+=FT_GRUPPO){ h+='<button class="btn-primary" style="margin-top:8px" onclick="sfManda('+g+')">'+(sfFoto.length>FT_GRUPPO?'Manda le foto da '+(g+1)+' a '+Math.min(g+FT_GRUPPO,sfFoto.length)+' (WhatsApp)':'Manda le foto (WhatsApp)')+'</button>'; }
+    if(sfFoto.length>FT_GRUPPO) h+='<div class="pn-nota" style="margin-top:6px">Il telefono ne manda al massimo '+FT_GRUPPO+' per volta.</div>';
+  }
+  if(sfMsg) h+='<div class="pz-msg" style="background:#EAF3DE;color:#2e5d1e">'+pzE(sfMsg)+'</div>';
+  if(sfErr) h+='<div class="pz-msg">'+pzE(sfErr)+'</div>';
+  if(sfCollegato()&&sfFoto!==null) h+='<button class="btn-secondary" style="margin-top:8px" onclick="sfVaiAFoto()">'+(sfFoto.length?'Aggiungi o togli foto':'Aggiungi foto')+'</button>';
+  h+='<div style="font-size:11px;color:#aaa;text-align:center;margin-top:6px">versione '+FT_VERSIONE+'</div></div>';
+  el.innerHTML=h;
+  var nuova=document.getElementById('sf-striscia'); if(nuova&&scorri) nuova.scrollLeft=scorri;
+}
+/* Come nella sezione Foto: nessuna attesa fra il tocco e la condivisione, altrimenti il telefono non la apre. */
+function sfManda(da){
+  var p=sfPiano; if(!p||!sfFoto||!sfFoto.length) return;
+  da=da||0; sfErr=''; sfMsg='';
+  var gruppo=sfFoto.slice(da,da+FT_GRUPPO);
+  if(gruppo.some(function(f){return !ftBlob[f.id];})){ sfApri(p).then(function(){ if(sfPiano===p&&!sfErr){ sfMsg='Foto pronte: tocca di nuovo «Manda le foto».'; sfDisegna(); } }); return; }
+  var files=gruppo.map(function(f){return new File([ftBlob[f.id]],f.name,{type:'image/jpeg'});});
+  if(!(navigator.canShare&&navigator.canShare({files:files}))){ sfErr='Da qui non posso aprire WhatsApp con le foto allegate (succede sul computer). Fallo dal telefono.'; sfDisegna(); return; }
+  navigator.share({files:files,text:[p.marca,p.modello,p.matricola?'matr. '+p.matricola:''].filter(Boolean).join(' ')}).catch(function(e){
+    if(e&&e.name==='AbortError') return;
+    sfErr=((e&&e.name==='NotAllowedError')?'Il telefono non ha aperto la condivisione: tocca di nuovo «Manda le foto».':'La condivisione non è partita.')+' ['+String(e&&e.name||'')+': '+String(e&&e.message||e)+' · '+files.length+' foto]';
+    sfDisegna();
+  });
+}
+function sfVaiAFoto(){ var p=sfPiano; if(!p) return; closeOverlay(); showTab('foto'); ftApri(ftChiave(p)); }
 function ftApriNuovo(){
   var g=function(id){var e=document.getElementById(id); return e?e.value.trim():'';};
   var p={marca:g('ft-marca'),modello:g('ft-modello'),matricola:g('ft-matricola'),numero:0,stato:'',fuori:1};
