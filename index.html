@@ -4471,7 +4471,9 @@ function ftApriNuovo(){
 }
 
 function renderFoto(){
-  if(!ftIndice){ try{var d=lsGet('pf_foto_indice'); if(d) ftIndice=JSON.parse(d);}catch(e){} if(lsGet('pf_gtoken')&&tokenBuono()&&!ftCaricoIndice) setTimeout(ftCaricaIndice,50); }
+  if(!ftIndice){ try{var d=lsGet('pf_foto_indice'); if(d) ftIndice=JSON.parse(d);}catch(e){} }
+  /* L'elenco salvato sul telefono non basta: le foto possono essere state caricate da un altro apparecchio. Lo rileggo da Drive una volta a ogni apertura. */
+  if((!ftIndice||!window.ftRiletto)&&lsGet('pf_gtoken')&&tokenBuono()&&!ftCaricoIndice){ window.ftRiletto=true; setTimeout(ftCaricaIndice,50); }
   var h='';
   if(ftAperto){
     var p=ftAperto,c=ftIndice&&ftIndice.cartelle[ftChiave(p)];
