@@ -4322,9 +4322,9 @@ function renderPrimaNota(){
    Marca_Modello_Matricola_NN.jpg. Gli originali a piena risoluzione stanno nella
    sottocartella "originali". Tutto passa dal permesso Drive dell'app (solo i file suoi).
    Lo sfondo sostituito NON c'e' ancora: si decide dopo la prova sulle foto vere. */
-const FT_RADICE='FOTO PIANOFORTI',FT_LATO=800,FT_PESO=100*1024;
+const FT_RADICE='FOTO PIANOFORTI',FT_LATO=800,FT_PESO=100*1024,FT_GRUPPO=10,FT_VERSIONE='5 dicembre, n. 3';
 const FT_STATI=[['D','Deposito','in deposito'],['N','Noleggio','a noleggio'],['V','Venduti','venduti'],['T','Tutti','in elenco']];
-var ftStato='D',ftMarca='',ftIndice=null,ftAperto=null,ftFoto=null,ftQ='',ftFiltro='senza',ftMsg='',ftErr='',ftLavoro='',ftAnte={},ftNuovo=false,ftCaricoIndice=false,ftBlob={};
+var ftStato='D',ftMarca='',ftIndice=null,ftAperto=null,ftFoto=null,ftQ='',ftFiltro='senza',ftMsg='',ftErr='',ftLavoro='',ftAnte={},ftNuovo=false,ftCaricoIndice=false,ftBlob={},ftFermo=false;
 
 function ftPulito(s){return String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,' ').trim();}
 function ftChiave(p){var m=ftPulito(p.matricola).replace(/ /g,''); return m?m:('n'+p.numero);}
@@ -4378,7 +4378,7 @@ async function ftApri(k){
   await ftRileggi();
 }
 async function ftRileggi(){
-  var p=ftAperto; if(!p) return;
+  var p=ftAperto; if(!p) return; ftFermo=false;
   try{
     var c=ftIndice&&ftIndice.cartelle[ftChiave(p)];
     if(!c){ ftFoto=[]; render(); return; }
@@ -4387,7 +4387,7 @@ async function ftRileggi(){
     if(ftAperto!==p) return;
     ftFoto=l; c.n=l.length; lsSet('pf_foto_indice',ftIndice); render();
     for(var i=0;i<l.length;i++){ if(!ftAnte[l[i].id]||!ftBlob[l[i].id]){ var b=await (await ftDrive('https://www.googleapis.com/drive/v3/files/'+l[i].id+'?alt=media')).blob(); ftBlob[l[i].id]=b; if(!ftAnte[l[i].id]) ftAnte[l[i].id]=URL.createObjectURL(b); if(ftAperto===p) render(); } }
-  }catch(e){ ftErr=String(e&&e.message||e); render(); }
+  }catch(e){ ftFermo=true; ftErr=String(e&&e.message||e); render(); }
 }
 
 /* Da una foto qualsiasi a un quadrato 800x800 sotto i 100 KB. Se e' gia' cosi', non la tocca. */
@@ -4451,24 +4451,26 @@ async function ftCestina(id){
   await ftRileggi();
 }
 /* Manda le foto: sul telefono si apre la scelta delle app (WhatsApp), con le foto gia' allegate. */
-async function ftManda(){
+async function ftManda(da){
+  da=da||0;
   var p=ftAperto; if(!p||!ftFoto||!ftFoto.length||ftLavoro) return;
   ftErr=''; ftMsg='';
   /* Il telefono apre la condivisione solo SUBITO dopo un tocco: se prima devo scaricare le foto il tocco "scade" e non si apre niente.
      Per questo le foto restano in memoria da quando si apre il pianoforte (ftBlob) e qui non si aspetta nulla prima di condividere. */
-  var mancano=ftFoto.filter(function(f){return !ftBlob[f.id];});
+  var gruppo=ftFoto.slice(da,da+FT_GRUPPO);
+  var mancano=gruppo.filter(function(f){return !ftBlob[f.id];});
   if(mancano.length){
     ftLavoro='Preparo le foto da mandare…'; render();
     try{ for(var i=0;i<mancano.length;i++){ if(!ftBlob[mancano[i].id]) ftBlob[mancano[i].id]=await (await ftDrive('https://www.googleapis.com/drive/v3/files/'+mancano[i].id+'?alt=media')).blob(); } ftMsg='Foto pronte: tocca di nuovo «Manda le foto».'; }
     catch(e){ ftErr=String(e&&e.message||e); }
     ftLavoro=''; render(); return;
   }
-  var files=ftFoto.map(function(f){return new File([ftBlob[f.id]],f.name,{type:'image/jpeg'});});
+  var files=gruppo.map(function(f){return new File([ftBlob[f.id]],f.name,{type:'image/jpeg'});});
   if(!(navigator.canShare&&navigator.canShare({files:files}))){ ftErr='Da qui non posso aprire WhatsApp con le foto allegate (succede sul computer). Apri la cartella su Drive e trascina le foto in WhatsApp Web, oppure fallo dal telefono.'; render(); return; }
   try{ await navigator.share({files:files,text:[p.marca,p.modello,p.matricola?'matr. '+p.matricola:''].filter(Boolean).join(' ')}); }
   catch(e){
     if(e&&e.name==='AbortError') return;
-    ftErr=(e&&e.name==='NotAllowedError')?'Il telefono non ha aperto la condivisione: tocca di nuovo «Manda le foto».':String(e&&e.message||e);
+    ftErr=((e&&e.name==='NotAllowedError')?'Il telefono non ha aperto la condivisione: tocca di nuovo «Manda le foto».':'La condivisione non è partita.')+' ['+String(e&&e.name||'')+': '+String(e&&e.message||e)+' · '+files.length+' foto]';
     render();
   }
 }
@@ -4498,7 +4500,12 @@ function renderFoto(){
     else{
       h+='<div class="card"><div class="section-title">'+ftFoto.length+' foto pronte</div><div class="ft-griglia">'+ftFoto.map(function(f){
         return '<div class="ft-f">'+(ftAnte[f.id]?'<img src="'+ftAnte[f.id]+'" alt="">':'<div class="ft-vuota"></div>')+'<button onclick="ftCestina(\''+f.id+'\')" title="Cestina">×</button><span>'+Math.round((+f.size||0)/1024)+' KB</span></div>'; }).join('')+'</div>';
-      h+='<button class="btn-primary" style="margin-top:12px" onclick="ftManda()"'+(ftLavoro?' disabled':'')+'>'+(ftFoto.some(function(f){return !ftBlob[f.id];})?'Manda le foto (WhatsApp) · le sto caricando…':'Manda le foto (WhatsApp)')+'</button>';
+      /* Il tasto si accende solo quando le foto sono gia' in memoria: cosi' il tocco apre subito la condivisione. Al massimo 10 foto per volta (limite del telefono). */
+      var ftPronte=ftFoto.filter(function(f){return ftBlob[f.id];}).length;
+      if(ftPronte<ftFoto.length&&!ftFermo&&!ftLavoro) h+='<button class="btn-primary" style="margin-top:12px;opacity:.55" disabled>Preparo le foto da mandare… '+ftPronte+' di '+ftFoto.length+'</button>';
+      else for(var ftG=0;ftG<ftFoto.length;ftG+=FT_GRUPPO){ h+='<button class="btn-primary" style="margin-top:12px" onclick="ftManda('+ftG+')"'+(ftLavoro?' disabled':'')+'>'+(ftFoto.length>FT_GRUPPO?'Manda le foto da '+(ftG+1)+' a '+Math.min(ftG+FT_GRUPPO,ftFoto.length)+' (WhatsApp)':'Manda le foto (WhatsApp)')+'</button>'; }
+      if(ftFoto.length>FT_GRUPPO) h+='<div class="pn-nota" style="margin-top:6px">Il telefono ne manda al massimo '+FT_GRUPPO+' per volta.</div>';
+      h+='<div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px">versione '+FT_VERSIONE+'</div>';
       if(c) h+='<a class="btn-secondary" style="display:block;text-align:center;text-decoration:none" href="https://drive.google.com/drive/folders/'+c.id+'" target="_blank" rel="noopener">Apri la cartella su Drive</a>';
       h+='</div>';
     }
