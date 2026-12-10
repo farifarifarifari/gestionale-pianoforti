@@ -1467,13 +1467,44 @@ let contrattoForm={
   marca:'',modello:'',colore:'NERO',finitura:'Lucido',matricola:'',valore:'',valoreSgabello:'90',silent:false,prezzoInContratto:true,
   canone:'',tipoRata:'annuale',mesiRata:12,
   durataAnni:1,trasportoConsegna:'',trasportoRitiro:'',
+  durataStandard:true,mesiDurata:4,canoneTotale:'',pagamentoBreve:'unico',
   tipoContratto:'standard',dataInizio:'',luogo:''
 };
+// Due modi alternativi di scrivere durata e canone (richiesta di Andrea, 10/12/2026):
+//  - standard: durata in anni, canone annuo, tipo di rata (come sempre);
+//  - durata in mesi: numero di mesi + canone totale di quel periodo; il mensile lo calcola l'app.
+// Qui si preparano le parole che finiscono nel contratto, uguali per anteprima e invio.
+function contrattoCondizioni(f){
+  const euro=function(n){ return (Math.round(n*100)/100).toFixed(2).replace(/\.00$/,''); };
+  if(f.durataStandard===false){
+    const mesi=Math.max(1,parseInt(f.mesiDurata)||1), tot=parseFloat(f.canoneTotale)||0, mens=tot/mesi;
+    const unico=f.pagamentoBreve!=='mensile';
+    return {breve:true,mesi:mesi,canone:euro(tot),canoneMensile:(Math.round(mens*100)/100).toFixed(2),
+      periodo:mesi===1?'per 1 mese':'per '+mesi+' mesi',
+      durataTesto:mesi===1?'1 MESE':mesi+' MESI',durataVista:mesi===1?'1 mese':mesi+' mesi',
+      pagamentoIn:unico?'in':'in rate',rataLabel:unico?'un’unica soluzione anticipata':'Mensili',
+      rataVista:unico?'tutto all’inizio — € '+euro(tot).replace('.',','):'mese per mese — € '+euro(mens).replace('.',',')+' al mese'};
+  }
+  const rataMesi=f.tipoRata==='personalizzato'?f.mesiRata:
+    f.tipoRata==='annuale'?12:f.tipoRata==='semestrale'?6:
+    f.tipoRata==='quadrimestrale'?4:f.tipoRata==='trimestrale'?3:1;
+  const rataLabel=f.tipoRata==='personalizzato'?'ogni '+f.mesiRata+' mesi':
+    f.tipoRata==='annuale'?'Annuali Anticipate':
+    f.tipoRata==='semestrale'?'Semestrali':
+    f.tipoRata==='quadrimestrale'?'Quadrimestrali':
+    f.tipoRata==='trimestrale'?'Trimestrali':'Mensili';
+  const canoneM=f.canone?Math.round(parseFloat(f.canone)/12):0;
+  return {breve:false,canone:f.canone,canoneMensile:String(canoneM)+'.00',canoneM:canoneM,
+    periodo:'annui',durataTesto:'',durataVista:f.durataAnni+' anno/i',
+    pagamentoIn:'in rate',rataLabel:rataLabel,
+    rataVista:rataLabel+' — € '+Math.round(parseFloat(f.canone||0)/12*rataMesi)+' cadauna'};
+}
 // Frase accanto al costo del trasporto di consegna. Nel modello su Drive non c'e' piu':
 // la aggiunge l'app in coda all'importo quando la casellina e' spuntata.
 const NOTA_SCONTO_TRASPORTO='(Scontato per Pagamento Anticipato dell’Annualità di Noleggio)';
 // Finche' non si tocca la casellina segue il tipo di rata: spuntata solo con le rate annuali anticipate.
-function scontoTrasportoAttivo(f){return typeof f.scontoTrasporto==='boolean'?f.scontoTrasporto:f.tipoRata==='annuale';}
+// Con la durata in mesi non c'e' un'annualita' anticipata: parte spenta.
+function scontoTrasportoAttivo(f){return typeof f.scontoTrasporto==='boolean'?f.scontoTrasporto:(f.durataStandard!==false&&f.tipoRata==='annuale');}
 let contrattoStep=1;
 let contrattoClienteSearch='';
 
@@ -1662,6 +1693,7 @@ function selezionaClienteContratto(id){
     canone,
     trasportoConsegna:trasporto,
     scontoTrasporto:undefined,
+    durataStandard:true,canoneTotale:'',
     silent:silentM,
   };
   contrattoClienteSearch='';
@@ -1699,6 +1731,9 @@ function renderContrattiStep2(num){
   h+=`<div class="summary-row"><span>Prezzo in Contratto</span>
     <input type="checkbox" ${f.prezzoInContratto!==false?'checked':''} onchange="contrattoForm.prezzoInContratto=this.checked"/></div>`;
   h+=`<div class="section-title" style="margin-top:14px">Condizioni economiche</div>`;
+  h+=`<div class="summary-row"><span>Durata standard (1 anno)</span>
+    <input type="checkbox" ${f.durataStandard!==false?'checked':''} onchange="contrattoForm.durataStandard=this.checked;render()"/></div>`;
+  if(f.durataStandard!==false){
   h+=campoInput('Canone annuo €',f.canone,"contrattoForm.canone=this.value",'number');
   h+=`<div class="summary-row"><span>Tipo rata</span>
     <select onchange="contrattoForm.tipoRata=this.value;render()" style="border:0.5px solid #e0e0e0;border-radius:6px;padding:4px 8px;font-size:13px">
@@ -1714,6 +1749,23 @@ function renderContrattiStep2(num){
     <input type="number" min="1" max="10" value="${f.durataAnni}"
       onchange="contrattoForm.durataAnni=parseInt(this.value)"
       style="width:60px;border:0.5px solid #e0e0e0;border-radius:6px;padding:4px 8px;font-size:13px"/></div>`;
+  }else{
+    const cb=contrattoCondizioni(f);
+    const tastoMesi='width:34px;height:34px;border-radius:8px;border:0.5px solid #e0e0e0;background:#fff;font-size:18px;line-height:1;cursor:pointer;font-family:inherit';
+    h+=`<div class="summary-row"><span>Durata (mesi)</span>
+      <span style="display:flex;align-items:center;gap:10px">
+        <button style="${tastoMesi}" onclick="contrattoForm.mesiDurata=Math.max(1,(parseInt(contrattoForm.mesiDurata)||1)-1);render()">−</button>
+        <b style="min-width:22px;text-align:center;font-size:15px">${cb.mesi}</b>
+        <button style="${tastoMesi}" onclick="contrattoForm.mesiDurata=Math.min(36,(parseInt(contrattoForm.mesiDurata)||1)+1);render()">+</button>
+      </span></div>`;
+    h+=campoInput('Canone totale per '+cb.durataVista+' €',f.canoneTotale,"contrattoForm.canoneTotale=this.value;render()",'number');
+    h+=`<div class="summary-row"><span>Pari a</span><b>${parseFloat(f.canoneTotale)>0?'€ '+cb.canoneMensile.replace('.',',')+' al mese':'—'}</b></div>`;
+    h+=`<div class="summary-row"><span>Pagamento</span>
+      <select onchange="contrattoForm.pagamentoBreve=this.value;render()" style="border:0.5px solid #e0e0e0;border-radius:6px;padding:4px 8px;font-size:13px">
+        <option value="unico" ${f.pagamentoBreve!=='mensile'?'selected':''}>Tutto all’inizio</option>
+        <option value="mensile" ${f.pagamentoBreve==='mensile'?'selected':''}>Mese per mese</option>
+      </select></div>`;
+  }
   h+=campoInput('Trasporto consegna €',f.trasportoConsegna,"contrattoForm.trasportoConsegna=this.value",'number');
   h+=`<div class="summary-row"><span>Scrivi «scontato per pagamento annuale anticipato»</span>
     <input type="checkbox" ${scontoTrasportoAttivo(f)?'checked':''} onchange="contrattoForm.scontoTrasporto=this.checked"/></div>`;
@@ -1759,6 +1811,7 @@ function renderContrattiStep3(num){
     f.tipoRata==='quadrimestrale'?'Quadrimestrali':
     f.tipoRata==='trimestrale'?'Trimestrali':'Mensili';
   const rataImporto=Math.round(parseFloat(f.canone||0)/12*rataMesi);
+  const cc=contrattoCondizioni(f);
   const dataFmt=f.dataInizio?new Date(f.dataInizio).toLocaleDateString('it-IT'):'___/___/______';
   return `<div class="card">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
@@ -1774,9 +1827,9 @@ function renderContrattiStep3(num){
       <b>Piano:</b> ${f.marca} ${f.modello} ${f.colore} ${f.finitura}${f.silent?' (Silent)':''}<br>
       <b>Matricola:</b> ${f.matricola} &nbsp; <b>Valore:</b> € ${f.valore}<br>
       <br>
-      <b>Canone:</b> € ${canoneM}/mese (€ ${f.canone} annui)<br>
-      <b>Rate:</b> ${rataLabel} — € ${rataImporto} cadauna<br>
-      <b>Durata:</b> ${f.durataAnni} anno/i &nbsp; <b>Contratto:</b> ${f.tipoContratto==='scalare'?'A scalare':'Standard'}<br>
+      <b>Canone:</b> € ${cc.breve?cc.canoneMensile.replace('.',','):canoneM}/mese (€ ${cc.canone} ${cc.periodo})<br>
+      <b>${cc.breve?'Pagamento':'Rate'}:</b> ${cc.rataVista}<br>
+      <b>Durata:</b> ${cc.durataVista} &nbsp; <b>Contratto:</b> ${f.tipoContratto==='scalare'?'A scalare':'Standard'}<br>
       <b>Trasporto consegna:</b> € ${f.trasportoConsegna||0}${scontoTrasportoAttivo(f)?' (scontato per pagamento annuale anticipato)':''} &nbsp; <b>Ritiro:</b> € ${f.trasportoRitiro||0}<br>
       <b>Data:</b> ${dataFmt} &nbsp; <b>Luogo:</b> ${f.luogo}
     </div>
@@ -1801,6 +1854,7 @@ async function generaContratto(){
     f.tipoRata==='quadrimestrale'?'Quadrimestrali':
     f.tipoRata==='trimestrale'?'Trimestrali':'Mensili';
   const rataImporto=Math.round(parseFloat(f.canone||0)/12*rataMesi);
+  const cc=contrattoCondizioni(f);
   const dataFmt=f.dataInizio?new Date(f.dataInizio).toLocaleDateString('it-IT'):'';
 
   try{
@@ -1821,10 +1875,12 @@ async function generaContratto(){
       valore_sgabello:f.valoreSgabello||'80',
       silent:f.silent,
       prezzo_in_contratto:f.prezzoInContratto!==false,
-      canone:f.canone,
-      canone_mensile:String(canoneM)+'.00',
-      tipo_rata:rataLabel,
-      durata:f.durataAnni,
+      canone:cc.canone,
+      canone_mensile:cc.canoneMensile,
+      tipo_rata:cc.rataLabel,
+      durata:cc.breve?1:f.durataAnni,
+      // Solo con la durata in mesi: lo script, se non li riceve, scrive "1 ANNO", "annui" e "in rate".
+      ...(cc.breve?{durata_testo:cc.durataTesto,durata_mesi:cc.mesi,canone_periodo:cc.periodo,pagamento_in:cc.pagamentoIn}:{}),
       trasporto_consegna:(f.trasportoConsegna||'0')+(scontoTrasportoAttivo(f)?'  '+NOTA_SCONTO_TRASPORTO:''),
       trasporto_ritiro:f.trasportoRitiro||'0',
       tipo_contratto:f.tipoContratto,
