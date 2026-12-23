@@ -178,6 +178,9 @@ main{flex:1;padding:8px 12px;padding-bottom:20px}
 .ft-f img,.ft-vuota{width:100%;height:100%;object-fit:cover;display:block}
 .ft-f button{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:15px;line-height:1;cursor:pointer}
 .ft-f span{position:absolute;left:4px;bottom:4px;font-size:10px;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:1px 5px}
+.ft-f.ft-tocca{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ft-f.ft-sel::after{content:'';position:absolute;inset:0;border:4px solid #1a8f3c;border-radius:8px;pointer-events:none}
+.ft-f.ft-sel::before{content:'✓';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:50%;background:#1a8f3c;color:#fff;font-size:15px;font-weight:700;line-height:24px;text-align:center;z-index:1;pointer-events:none}
 .ft-riga{display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;padding:.75rem 1rem;margin-bottom:8px}
 .ft-riga b{font-size:14px}.ft-riga i{display:block;font-style:normal;font-size:11.5px;color:#888;margin-top:2px}
 .ft-marca{width:100%;padding:9px 10px;border:0.5px solid #e0e0e0;border-radius:8px;font-size:14px;margin-bottom:10px;background:#fff;font-family:inherit;color:inherit}
@@ -4379,7 +4382,23 @@ function renderPrimaNota(){
    Marca_Modello_Matricola_NN.jpg. Gli originali a piena risoluzione stanno nella
    sottocartella "originali". Tutto passa dal permesso Drive dell'app (solo i file suoi).
    Lo sfondo sostituito NON c'e' ancora: si decide dopo la prova sulle foto vere. */
-const FT_RADICE='FOTO PIANOFORTI',FT_LATO=800,FT_PESO=100*1024,FT_GRUPPO=10,FT_VERSIONE='5 dicembre, n. 4';
+const FT_RADICE='FOTO PIANOFORTI',FT_LATO=800,FT_PESO=100*1024,FT_GRUPPO=10,FT_VERSIONE='23 dicembre, n. 1';
+/* Foto scelte da mandare (toccandole). Nessuna scelta = si mandano tutte, come prima. Vale sia nella sezione Foto sia nella scheda del pianoforte. */
+var ftScelte={};
+function ftQuanteScelte(foto){ return (foto||[]).filter(function(f){return ftScelte[f.id];}).length; }
+function ftDaMandare(foto){ var s=(foto||[]).filter(function(f){return ftScelte[f.id];}); return s.length?s:(foto||[]); }
+function ftScegli(id,scheda){ if(ftScelte[id]) delete ftScelte[id]; else ftScelte[id]=1; if(scheda) sfDisegna(); else render(); }
+function ftTogliScelte(scheda){ ftScelte={}; if(scheda) sfDisegna(); else render(); }
+function ftTastiManda(foto,fn,margine,spento){
+  var l=ftDaMandare(foto),n=ftQuanteScelte(foto),h='';
+  for(var g=0;g<l.length;g+=FT_GRUPPO){
+    var t=l.length>FT_GRUPPO?'Manda le foto '+(n?'scelte ':'')+'da '+(g+1)+' a '+Math.min(g+FT_GRUPPO,l.length)+' (WhatsApp)':(n?(n===1?'Manda la foto scelta (WhatsApp)':'Manda le '+n+' foto scelte (WhatsApp)'):'Manda le foto (WhatsApp)');
+    h+='<button class="btn-primary" style="margin-top:'+margine+'px" onclick="'+fn+'('+g+')"'+(spento?' disabled':'')+'>'+t+'</button>';
+  }
+  if(l.length>FT_GRUPPO) h+='<div class="pn-nota" style="margin-top:6px">Il telefono ne manda al massimo '+FT_GRUPPO+' per volta.</div>';
+  h+='<div class="pn-nota" style="margin-top:6px;text-align:center">'+(n?'Scelte '+n+' di '+foto.length+' · <span style="color:#A01020;cursor:pointer;text-decoration:underline" onclick="ftTogliScelte('+(fn==='sfManda'?1:0)+')">togli la scelta</span>':(foto.length>1?'Per mandarne solo alcune, tocca le foto che vuoi.':''))+'</div>';
+  return h;
+}
 const FT_STATI=[['D','Deposito','in deposito'],['N','Noleggio','a noleggio'],['V','Venduti','venduti'],['T','Tutti','in elenco']];
 var ftStato='D',ftMarca='',ftIndice=null,ftAperto=null,ftFoto=null,ftQ='',ftFiltro='senza',ftMsg='',ftErr='',ftLavoro='',ftAnte={},ftNuovo=false,ftCaricoIndice=false,ftBlob={},ftFermo=false;
 
@@ -4431,6 +4450,7 @@ async function ftCaricaIndice(){
 function ftTrova(k){ if(ftAperto&&ftChiave(ftAperto)===k) return ftAperto; return pianos.filter(function(p){return ftChiave(p)===k;})[0]||null; }
 async function ftApri(k){
   var p=ftTrova(k); if(!p) return;
+  if(ftAperto!==p&&sfPiano!==p) ftScelte={};
   ftAperto=p; ftFoto=null; ftMsg=''; ftErr=''; ftNuovo=false; render(); window.scrollTo(0,0);
   await ftRileggi();
 }
@@ -4514,7 +4534,7 @@ async function ftManda(da){
   ftErr=''; ftMsg='';
   /* Il telefono apre la condivisione solo SUBITO dopo un tocco: se prima devo scaricare le foto il tocco "scade" e non si apre niente.
      Per questo le foto restano in memoria da quando si apre il pianoforte (ftBlob) e qui non si aspetta nulla prima di condividere. */
-  var gruppo=ftFoto.slice(da,da+FT_GRUPPO);
+  var gruppo=ftDaMandare(ftFoto).slice(da,da+FT_GRUPPO);
   var mancano=gruppo.filter(function(f){return !ftBlob[f.id];});
   if(mancano.length){
     ftLavoro='Preparo le foto da mandare…'; render();
@@ -4537,6 +4557,7 @@ async function ftManda(da){
 var sfPiano=null,sfFoto=null,sfErr='',sfMsg='',sfFermo=false;
 function sfCollegato(){ return !!lsGet('pf_gtoken')&&tokenBuono(); }
 async function sfApri(p){
+  if(sfPiano!==p&&ftAperto!==p) ftScelte={};
   sfPiano=p; sfFoto=null; sfErr=''; sfMsg=''; sfFermo=false; sfDisegna();
   if(!sfCollegato()) return;
   try{
@@ -4565,11 +4586,10 @@ function sfDisegna(){
   else if(!sfFoto.length){ if(!sfErr) h+='<div class="pn-nota">Nessuna foto per questo pianoforte.</div>'; }
   else{
     h+='<div id="sf-striscia" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch">'+sfFoto.map(function(f){
-      return ftAnte[f.id]?'<img src="'+ftAnte[f.id]+'" alt="" style="width:132px;height:132px;object-fit:cover;border-radius:8px;flex:0 0 auto">':'<div style="width:132px;height:132px;border-radius:8px;background:#eee;flex:0 0 auto"></div>'; }).join('')+'</div>';
+      return '<div class="ft-f ft-tocca'+(ftScelte[f.id]?' ft-sel':'')+'" style="width:132px;height:132px;flex:0 0 auto" onclick="ftScegli(\''+f.id+'\',1)">'+(ftAnte[f.id]?'<img src="'+ftAnte[f.id]+'" alt="">':'<div class="ft-vuota"></div>')+'</div>'; }).join('')+'</div>';
     var pronte=sfFoto.filter(function(f){return ftBlob[f.id];}).length;
     if(pronte<sfFoto.length&&!sfFermo) h+='<button class="btn-primary" style="margin-top:8px;opacity:.55" disabled>Preparo le foto da mandare… '+pronte+' di '+sfFoto.length+'</button>';
-    else for(var g=0;g<sfFoto.length;g+=FT_GRUPPO){ h+='<button class="btn-primary" style="margin-top:8px" onclick="sfManda('+g+')">'+(sfFoto.length>FT_GRUPPO?'Manda le foto da '+(g+1)+' a '+Math.min(g+FT_GRUPPO,sfFoto.length)+' (WhatsApp)':'Manda le foto (WhatsApp)')+'</button>'; }
-    if(sfFoto.length>FT_GRUPPO) h+='<div class="pn-nota" style="margin-top:6px">Il telefono ne manda al massimo '+FT_GRUPPO+' per volta.</div>';
+    else h+=ftTastiManda(sfFoto,'sfManda',8,false);
   }
   if(sfMsg) h+='<div class="pz-msg" style="background:#EAF3DE;color:#2e5d1e">'+pzE(sfMsg)+'</div>';
   if(sfErr) h+='<div class="pz-msg">'+pzE(sfErr)+'</div>';
@@ -4582,7 +4602,7 @@ function sfDisegna(){
 function sfManda(da){
   var p=sfPiano; if(!p||!sfFoto||!sfFoto.length) return;
   da=da||0; sfErr=''; sfMsg='';
-  var gruppo=sfFoto.slice(da,da+FT_GRUPPO);
+  var gruppo=ftDaMandare(sfFoto).slice(da,da+FT_GRUPPO);
   if(gruppo.some(function(f){return !ftBlob[f.id];})){ sfApri(p).then(function(){ if(sfPiano===p&&!sfErr){ sfMsg='Foto pronte: tocca di nuovo «Manda le foto».'; sfDisegna(); } }); return; }
   var files=gruppo.map(function(f){return new File([ftBlob[f.id]],f.name,{type:'image/jpeg'});});
   if(!(navigator.canShare&&navigator.canShare({files:files}))){ sfErr='Da qui non posso aprire WhatsApp con le foto allegate (succede sul computer). Fallo dal telefono.'; sfDisegna(); return; }
@@ -4618,12 +4638,11 @@ function renderFoto(){
     else if(!ftFoto.length) h+='<div class="empty-state">Nessuna foto per questo pianoforte.</div>';
     else{
       h+='<div class="card"><div class="section-title">'+ftFoto.length+' foto pronte</div><div class="ft-griglia">'+ftFoto.map(function(f){
-        return '<div class="ft-f">'+(ftAnte[f.id]?'<img src="'+ftAnte[f.id]+'" alt="">':'<div class="ft-vuota"></div>')+'<button onclick="ftCestina(\''+f.id+'\')" title="Cestina">×</button><span>'+Math.round((+f.size||0)/1024)+' KB</span></div>'; }).join('')+'</div>';
+        return '<div class="ft-f ft-tocca'+(ftScelte[f.id]?' ft-sel':'')+'" onclick="ftScegli(\''+f.id+'\',0)">'+(ftAnte[f.id]?'<img src="'+ftAnte[f.id]+'" alt="">':'<div class="ft-vuota"></div>')+'<button onclick="event.stopPropagation();ftCestina(\''+f.id+'\')" title="Cestina">×</button><span>'+Math.round((+f.size||0)/1024)+' KB</span></div>'; }).join('')+'</div>';
       /* Il tasto si accende solo quando le foto sono gia' in memoria: cosi' il tocco apre subito la condivisione. Al massimo 10 foto per volta (limite del telefono). */
       var ftPronte=ftFoto.filter(function(f){return ftBlob[f.id];}).length;
       if(ftPronte<ftFoto.length&&!ftFermo&&!ftLavoro) h+='<button class="btn-primary" style="margin-top:12px;opacity:.55" disabled>Preparo le foto da mandare… '+ftPronte+' di '+ftFoto.length+'</button>';
-      else for(var ftG=0;ftG<ftFoto.length;ftG+=FT_GRUPPO){ h+='<button class="btn-primary" style="margin-top:12px" onclick="ftManda('+ftG+')"'+(ftLavoro?' disabled':'')+'>'+(ftFoto.length>FT_GRUPPO?'Manda le foto da '+(ftG+1)+' a '+Math.min(ftG+FT_GRUPPO,ftFoto.length)+' (WhatsApp)':'Manda le foto (WhatsApp)')+'</button>'; }
-      if(ftFoto.length>FT_GRUPPO) h+='<div class="pn-nota" style="margin-top:6px">Il telefono ne manda al massimo '+FT_GRUPPO+' per volta.</div>';
+      else h+=ftTastiManda(ftFoto,'ftManda',12,!!ftLavoro);
       h+='<div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px">versione '+FT_VERSIONE+'</div>';
       if(c) h+='<a class="btn-secondary" style="display:block;text-align:center;text-decoration:none" href="https://drive.google.com/drive/folders/'+c.id+'" target="_blank" rel="noopener">Apri la cartella su Drive</a>';
       h+='</div>';
