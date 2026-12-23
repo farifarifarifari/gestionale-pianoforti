@@ -4382,15 +4382,23 @@ function renderPrimaNota(){
    Marca_Modello_Matricola_NN.jpg. Gli originali a piena risoluzione stanno nella
    sottocartella "originali". Tutto passa dal permesso Drive dell'app (solo i file suoi).
    Lo sfondo sostituito NON c'e' ancora: si decide dopo la prova sulle foto vere. */
-const FT_RADICE='FOTO PIANOFORTI',FT_LATO=800,FT_PESO=100*1024,FT_GRUPPO=10,FT_VERSIONE='23 dicembre, n. 1';
+const FT_RADICE='FOTO PIANOFORTI',FT_LATO=800,FT_PESO=100*1024,FT_GRUPPO=10,FT_VERSIONE='23 dicembre, n. 2';
 /* Foto scelte da mandare (toccandole). Nessuna scelta = si mandano tutte, come prima. Vale sia nella sezione Foto sia nella scheda del pianoforte. */
 var ftScelte={};
+/* Cosa scrivere sotto le foto mandate: tre caselline, si parte da vuote e almeno una va spuntata prima di mandare. */
+var ftDati={marca:false,modello:false,matricola:false},ftDatiAvviso=false;
+function ftAzzera(){ ftScelte={}; ftDatiAvviso=false;ftDati={marca:false,modello:false,matricola:false}; }
+function ftTesto(p){ return [ftDati.marca?String(p.marca||"").trim():"",ftDati.modello?String(p.modello||"").trim():"",(ftDati.matricola&&p.matricola)?"matr. "+p.matricola:""].filter(Boolean).join(" "); }
+function ftDatiOk(){ return ftDati.marca||ftDati.modello||ftDati.matricola; }
+const FT_DATI_MANCA="Prima spunta cosa scrivere sotto le foto: marca, modello o matricola.";
+function ftCaselle(){ return "<div style=\"margin-top:12px;font-size:12.5px;color:#666\">Sotto le foto scrivo:</div><div style=\"display:flex;gap:16px;flex-wrap:wrap;margin-top:6px\">"+[["marca","Marca"],["modello","Modello"],["matricola","Matricola"]].map(function(c){ return "<label style=\"display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer\"><input type=\"checkbox\" style=\"width:18px;height:18px\""+(ftDati[c[0]]?" checked":"")+" onchange=\"ftDati."+c[0]+"=this.checked;ftSpunta()\"/>"+c[1]+"</label>"; }).join("")+"</div>"+(ftDatiAvviso?"<div class=\"pz-msg ft-avviso\" style=\"margin-top:8px\">"+FT_DATI_MANCA+"</div>":""); }
+function ftSpunta(){ ftDatiAvviso=false; [].forEach.call(document.querySelectorAll(".ft-avviso"),function(e){e.style.display="none";}); }
 function ftQuanteScelte(foto){ return (foto||[]).filter(function(f){return ftScelte[f.id];}).length; }
 function ftDaMandare(foto){ var s=(foto||[]).filter(function(f){return ftScelte[f.id];}); return s.length?s:(foto||[]); }
 function ftScegli(id,scheda){ if(ftScelte[id]) delete ftScelte[id]; else ftScelte[id]=1; if(scheda) sfDisegna(); else render(); }
 function ftTogliScelte(scheda){ ftScelte={}; if(scheda) sfDisegna(); else render(); }
 function ftTastiManda(foto,fn,margine,spento){
-  var l=ftDaMandare(foto),n=ftQuanteScelte(foto),h='';
+  var l=ftDaMandare(foto),n=ftQuanteScelte(foto),h=ftCaselle();
   for(var g=0;g<l.length;g+=FT_GRUPPO){
     var t=l.length>FT_GRUPPO?'Manda le foto '+(n?'scelte ':'')+'da '+(g+1)+' a '+Math.min(g+FT_GRUPPO,l.length)+' (WhatsApp)':(n?(n===1?'Manda la foto scelta (WhatsApp)':'Manda le '+n+' foto scelte (WhatsApp)'):'Manda le foto (WhatsApp)');
     h+='<button class="btn-primary" style="margin-top:'+margine+'px" onclick="'+fn+'('+g+')"'+(spento?' disabled':'')+'>'+t+'</button>';
@@ -4450,7 +4458,7 @@ async function ftCaricaIndice(){
 function ftTrova(k){ if(ftAperto&&ftChiave(ftAperto)===k) return ftAperto; return pianos.filter(function(p){return ftChiave(p)===k;})[0]||null; }
 async function ftApri(k){
   var p=ftTrova(k); if(!p) return;
-  if(ftAperto!==p&&sfPiano!==p) ftScelte={};
+  if(ftAperto!==p&&sfPiano!==p) ftAzzera();
   ftAperto=p; ftFoto=null; ftMsg=''; ftErr=''; ftNuovo=false; render(); window.scrollTo(0,0);
   await ftRileggi();
 }
@@ -4534,6 +4542,7 @@ async function ftManda(da){
   ftErr=''; ftMsg='';
   /* Il telefono apre la condivisione solo SUBITO dopo un tocco: se prima devo scaricare le foto il tocco "scade" e non si apre niente.
      Per questo le foto restano in memoria da quando si apre il pianoforte (ftBlob) e qui non si aspetta nulla prima di condividere. */
+  if(!ftDatiOk()){ ftDatiAvviso=true; render(); return; }
   var gruppo=ftDaMandare(ftFoto).slice(da,da+FT_GRUPPO);
   var mancano=gruppo.filter(function(f){return !ftBlob[f.id];});
   if(mancano.length){
@@ -4544,7 +4553,7 @@ async function ftManda(da){
   }
   var files=gruppo.map(function(f){return new File([ftBlob[f.id]],f.name,{type:'image/jpeg'});});
   if(!(navigator.canShare&&navigator.canShare({files:files}))){ ftErr='Da qui non posso aprire WhatsApp con le foto allegate (succede sul computer). Apri la cartella su Drive e trascina le foto in WhatsApp Web, oppure fallo dal telefono.'; render(); return; }
-  try{ await navigator.share({files:files,text:[p.marca,p.modello,p.matricola?'matr. '+p.matricola:''].filter(Boolean).join(' ')}); }
+  try{ await navigator.share({files:files,text:ftTesto(p)}); }
   catch(e){
     if(e&&e.name==='AbortError') return;
     ftErr=((e&&e.name==='NotAllowedError')?'Il telefono non ha aperto la condivisione: tocca di nuovo «Manda le foto».':'La condivisione non è partita.')+' ['+String(e&&e.name||'')+': '+String(e&&e.message||e)+' · '+files.length+' foto]';
@@ -4557,7 +4566,7 @@ async function ftManda(da){
 var sfPiano=null,sfFoto=null,sfErr='',sfMsg='',sfFermo=false;
 function sfCollegato(){ return !!lsGet('pf_gtoken')&&tokenBuono(); }
 async function sfApri(p){
-  if(sfPiano!==p&&ftAperto!==p) ftScelte={};
+  if(sfPiano!==p&&ftAperto!==p) ftAzzera();
   sfPiano=p; sfFoto=null; sfErr=''; sfMsg=''; sfFermo=false; sfDisegna();
   if(!sfCollegato()) return;
   try{
@@ -4602,11 +4611,12 @@ function sfDisegna(){
 function sfManda(da){
   var p=sfPiano; if(!p||!sfFoto||!sfFoto.length) return;
   da=da||0; sfErr=''; sfMsg='';
+  if(!ftDatiOk()){ ftDatiAvviso=true; sfDisegna(); return; }
   var gruppo=ftDaMandare(sfFoto).slice(da,da+FT_GRUPPO);
   if(gruppo.some(function(f){return !ftBlob[f.id];})){ sfApri(p).then(function(){ if(sfPiano===p&&!sfErr){ sfMsg='Foto pronte: tocca di nuovo «Manda le foto».'; sfDisegna(); } }); return; }
   var files=gruppo.map(function(f){return new File([ftBlob[f.id]],f.name,{type:'image/jpeg'});});
   if(!(navigator.canShare&&navigator.canShare({files:files}))){ sfErr='Da qui non posso aprire WhatsApp con le foto allegate (succede sul computer). Fallo dal telefono.'; sfDisegna(); return; }
-  navigator.share({files:files,text:[p.marca,p.modello,p.matricola?'matr. '+p.matricola:''].filter(Boolean).join(' ')}).catch(function(e){
+  navigator.share({files:files,text:ftTesto(p)}).catch(function(e){
     if(e&&e.name==='AbortError') return;
     sfErr=((e&&e.name==='NotAllowedError')?'Il telefono non ha aperto la condivisione: tocca di nuovo «Manda le foto».':'La condivisione non è partita.')+' ['+String(e&&e.name||'')+': '+String(e&&e.message||e)+' · '+files.length+' foto]';
     sfDisegna();
