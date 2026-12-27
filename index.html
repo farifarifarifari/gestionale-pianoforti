@@ -4701,7 +4701,7 @@ try{var ftSalvato=lsGet('pf_foto_indice'); if(ftSalvato) ftIndice=JSON.parse(ftS
    e la crea copiando la scheda di un pianoforte dello stesso modello: cambiano solo
    matricola, anno, foto e prezzo. Il sito si legge e si scrive attraverso il ponte
    (lo stesso della prima nota): la chiave di WordPress sta la', non qui. */
-var SITO_VERSIONE='27 dicembre, n. 1',SITO_ORE=6;
+var SITO_VERSIONE='27 dicembre, n. 2',SITO_ORE=6;
 var sitoDati=null,sitoMap=null,sitoChiavi={},sitoCarico=false,sitoErr='',sitoMsg='',sitoVista='da',sitoScelti={},sitoLavoro='',sitoCopia={},sitoQ='',sitoProvato=0;
 var ssPiano=null,ssPrezzo=null,ssMsg='',ssErr='',ssLavoro='';
 function sitoNorm(s){return String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9]/g,'');}
@@ -4832,7 +4832,7 @@ function renderSito(){
   h+='<div style="display:flex;gap:6px;margin-bottom:10px">'+VISTE.map(function(v){var on=sitoVista===v[0];
     return '<button onclick="sitoVista=\''+v[0]+'\';sitoScelti={};sitoMsg=\'\';sitoErr=\'\';render()" style="flex:1;text-align:center;padding:8px 4px;border-radius:9px;font-size:11.5px;font-weight:600;line-height:1.25;cursor:pointer;font-family:inherit;border:0.5px solid '+(on?'#A01020':'#e0e0e0')+';background:'+(on?'rgba(160,16,32,0.9)':'#fff')+';color:'+(on?'#fff':'#999')+'">'+v[1]+'<span style="display:block;font-size:15px;font-weight:700;margin-top:1px">'+(d?v[2]:'–')+'</span></button>';}).join('')+'</div>';
   h+='<div class="card"><div class="section-title">Sito</div>';
-  h+='<div style="font-size:13px;color:#444;line-height:1.45;margin-bottom:10px">'+({da:'Pianoforti che sul sito non ci sono ancora. Spunta quelli pronti e pubblicali insieme: la scheda è la copia di quella di un pianoforte dello stesso modello, con matricola, anno e foto giusti.',agg:'Pianoforti già sul sito che nell\'app hanno foto in più. Spuntali per aggiungere le foto nuove alla scheda.',on:'Le schede che sono sul sito, collegate ai pianoforti dell\'elenco attraverso la matricola.'}[sitoVista])+'</div>';
+  h+='<div style="font-size:13px;color:#444;line-height:1.45;margin-bottom:10px">'+({da:'Pianoforti che sul sito non ci sono ancora. Spunta quelli pronti e pubblicali insieme: la scheda è la copia di quella di un pianoforte dello stesso modello, con matricola, anno e foto giusti.<br><br><b>Tocca il nome</b> per vedere le foto e la scheda e scrivere il prezzo prima di pubblicare. <b>Il quadratino</b> serve a pubblicarne tanti insieme, senza prezzo: il prezzo si può mettere anche dopo.',agg:'Pianoforti già sul sito che nell\'app hanno foto in più. Spuntali per aggiungere le foto nuove alla scheda.',on:'Le schede che sono sul sito, collegate ai pianoforti dell\'elenco attraverso la matricola.'}[sitoVista])+'</div>';
   h+='<input id="sito-q" class="pz-cerca" type="search" placeholder="Cerca per modello, matricola o numero…" value="'+pzE(sitoQ)+'" oninput="sitoQ=this.value;render()" style="margin-bottom:0">';
   if(sitoLavoro) h+='<div class="pz-msg" style="background:#FFF6DD;color:#7a5600">'+pzE(sitoLavoro)+'</div>';
   if(sitoMsg) h+='<div class="pz-msg" style="background:#EAF3DE;color:#2e5d1e">'+pzE(sitoMsg)+'</div>';
@@ -4853,8 +4853,8 @@ function renderSito(){
       return '<div class="card" style="display:flex;align-items:center;gap:10px"><div style="flex:1;min-width:0"><b style="font-size:14px">'+pzE(sitoNomePiano(p))+'</b><div style="font-size:12px;color:#888;margin-top:2px">'+sotto+(x.s.pr?' · '+pzE(x.s.pr)+' €':'')+'</div></div>'+et(x.s.st!=='publish'?'Non visibile':x.s.s==='instock'?'Disponibile':'Venduto',x.s.st!=='publish'?'#eee':x.s.s==='instock'?'#EAF3DE':'#FCEBEB',x.s.st!=='publish'?'#777':x.s.s==='instock'?'#2e5d1e':'#791F1F')+'<a href="'+pzE(x.s.u)+'" target="_blank" rel="noopener" style="font-size:12.5px;color:#A01020;text-decoration:none;white-space:nowrap">Apri</a></div>';
     }
     var pronto=x.stato==='pronto',su=!!sitoScelti[p.numero];
-    var azione=pronto?'sitoSpunta('+p.numero+')':(x.stato==='foto'?'sitoVaiFoto(\''+ftChiave(p)+'\')':'');
-    var casella='<span style="flex:none;width:20px;height:20px;border-radius:5px;border:1.5px solid '+(su?'#A01020':pronto?'#bbb':'#e3e3e3')+';background:'+(su?'#A01020':'#fff')+';color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1">'+(su?'✓':'')+'</span>';
+    var azione=x.stato==='foto'?'sitoVaiFoto(\''+ftChiave(p)+'\')':'openPianoDetail('+p.numero+')';
+    var casella='<span style="flex:none;padding:9px;margin:-9px"'+(pronto?' onclick="event.stopPropagation();sitoSpunta('+p.numero+')"':'')+'><span style="display:flex;width:20px;height:20px;border-radius:5px;border:1.5px solid '+(su?'#A01020':pronto?'#bbb':'#e3e3e3')+';background:'+(su?'#A01020':'#fff')+';color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1">'+(su?'✓':'')+'</span></span>';
     var e=x.stato==='pronto'?et('Pronto','#EAF3DE','#2e5d1e'):x.stato==='foto'?et('Mancano le foto','#FFF6DD','#7a5600'):x.stato==='modello'?et('Nessun modello','#FCEBEB','#791F1F'):et('Manca la matricola','#FCEBEB','#791F1F');
     var extra='';
     if(sitoVista==='da'){
