@@ -4701,7 +4701,7 @@ try{var ftSalvato=lsGet('pf_foto_indice'); if(ftSalvato) ftIndice=JSON.parse(ftS
    e la crea copiando la scheda di un pianoforte dello stesso modello: cambiano solo
    matricola, anno, foto e prezzo. Il sito si legge e si scrive attraverso il ponte
    (lo stesso della prima nota): la chiave di WordPress sta la', non qui. */
-var SITO_VERSIONE='27 dicembre, n. 4',SITO_ORE=6;
+var SITO_VERSIONE='27 dicembre, n. 5',SITO_ORE=6;
 var sitoDati=null,sitoMap=null,sitoChiavi={},sitoCarico=false,sitoErr='',sitoMsg='',sitoVista='da',sitoScelti={},sitoLavoro='',sitoCopia={},sitoQ='',sitoProvato=0;
 var ssPiano=null,ssPrezzo=null,ssMsg='',ssErr='',ssLavoro='';
 function sitoNorm(s){return String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9]/g,'');}
@@ -4828,12 +4828,12 @@ function renderSito(){
   if(!ftIndice){ try{var di=lsGet('pf_foto_indice'); if(di) ftIndice=JSON.parse(di);}catch(e){} }
   if((!ftIndice||!window.ftRiletto)&&sitoCollegato()&&!ftCaricoIndice){ window.ftRiletto=true; setTimeout(function(){ ftCaricaIndice().then(function(){ if(currentTab==='sito') render(); }); },50); }
   var d=sitoLeggi(),g=sitoGruppi(),h='';
-  var VISTE=[['da','Da pubblicare',g.da.length],['agg','Da aggiornare',g.agg.length],['on','Online',d?d.schede.filter(function(s){return s.st==='publish';}).length:0],['vet','Vetrine',sitoVetQuanti()],['tra','Trasporti',sitoTraQuanti()]];
-  h+='<div style="display:flex;gap:6px;margin-bottom:10px">'+VISTE.map(function(v){var on=sitoVista===v[0];
-    return '<button onclick="sitoVista=\''+v[0]+'\';sitoScelti={};sitoMsg=\'\';sitoErr=\'\';render()" style="flex:1;text-align:center;padding:8px 4px;border-radius:9px;font-size:11.5px;font-weight:600;line-height:1.25;cursor:pointer;font-family:inherit;border:0.5px solid '+(on?'#A01020':'#e0e0e0')+';background:'+(on?'rgba(160,16,32,0.9)':'#fff')+';color:'+(on?'#fff':'#999')+'">'+v[1]+'<span style="display:block;font-size:15px;font-weight:700;margin-top:1px">'+(d||v[0]==='vet'||v[0]==='tra'?v[2]:'–')+'</span></button>';}).join('')+'</div>';
+  var VISTE=[['da','Da pubblicare',g.da.length],['agg','Da aggiornare',g.agg.length],['on','Online',d?d.schede.filter(function(s){return s.st==='publish';}).length:0],['vet','Vetrine',sitoVetQuanti()],['tra','Trasporti',sitoTraQuanti()],['sta','Stati',sitoStaQuanti()]];
+  h+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">'+VISTE.map(function(v){var on=sitoVista===v[0];
+    return '<button onclick="sitoVista=\''+v[0]+'\';sitoScelti={};sitoMsg=\'\';sitoErr=\'\';render()" style="flex:1 1 28%;text-align:center;padding:8px 4px;border-radius:9px;font-size:11.5px;font-weight:600;line-height:1.25;cursor:pointer;font-family:inherit;border:0.5px solid '+(on?'#A01020':'#e0e0e0')+';background:'+(on?'rgba(160,16,32,0.9)':'#fff')+';color:'+(on?'#fff':'#999')+'">'+v[1]+'<span style="display:block;font-size:15px;font-weight:700;margin-top:1px">'+(d||v[0]==='vet'||v[0]==='tra'?v[2]:'–')+'</span></button>';}).join('')+'</div>';
   h+='<div class="card"><div class="section-title">Sito</div>';
-  h+='<div style="font-size:13px;color:#444;line-height:1.45;margin-bottom:10px">'+({da:'Pianoforti che sul sito non ci sono ancora. Spunta quelli pronti e pubblicali insieme: la scheda è la copia di quella di un pianoforte dello stesso modello, con matricola, anno e foto giusti.<br><br><b>Tocca il nome</b> per vedere le foto e la scheda e scrivere il prezzo prima di pubblicare. <b>Il quadratino</b> serve a pubblicarne tanti insieme, senza prezzo: il prezzo si può mettere anche dopo.',agg:'Pianoforti già sul sito che nell\'app hanno foto in più. Spuntali per aggiungere le foto nuove alla scheda.',on:'Le schede che sono sul sito, collegate ai pianoforti dell\'elenco attraverso la matricola.',vet:'I pianoforti mostrati in fondo alle pagine «Noleggio a lungo termine» e «Vendita» del sito, con la cifra nell’etichetta gialla. Per ogni pagina scegli fino a cinque pianoforti e scrivi la cifra, poi premi «Salva sul sito».',tra:'Le foto della galleria nella pagina «Trasporti Pianoforti» del sito. Per ogni foto scrivi la località del trasporto e premi «Salva sul sito»: comparirà nel riquadro bianco in alto a sinistra della foto.'}[sitoVista])+'</div>';
-  if(sitoVista!=='vet'&&sitoVista!=='tra') h+='<input id="sito-q" class="pz-cerca" type="search" placeholder="Cerca per modello, matricola o numero…" value="'+pzE(sitoQ)+'" oninput="sitoQ=this.value;render()" style="margin-bottom:0">';
+  h+='<div style="font-size:13px;color:#444;line-height:1.45;margin-bottom:10px">'+({da:'Pianoforti che sul sito non ci sono ancora. Spunta quelli pronti e pubblicali insieme: la scheda è la copia di quella di un pianoforte dello stesso modello, con matricola, anno e foto giusti.<br><br><b>Tocca il nome</b> per vedere le foto e la scheda e scrivere il prezzo prima di pubblicare. <b>Il quadratino</b> serve a pubblicarne tanti insieme, senza prezzo: il prezzo si può mettere anche dopo.',agg:'Pianoforti già sul sito che nell\'app hanno foto in più. Spuntali per aggiungere le foto nuove alla scheda.',on:'Le schede che sono sul sito, collegate ai pianoforti dell\'elenco attraverso la matricola.',vet:'I pianoforti mostrati in fondo alle pagine «Noleggio a lungo termine» e «Vendita» del sito, con la cifra nell’etichetta gialla. Per ogni pagina scegli fino a cinque pianoforti e scrivi la cifra, poi premi «Salva sul sito».',tra:'Le foto della galleria nella pagina «Trasporti Pianoforti» del sito. Per ogni foto scrivi la località del trasporto e premi «Salva sul sito»: comparirà nel riquadro bianco in alto a sinistra della foto.',sta:'Sul sito ogni scheda mostra lo stato che il pianoforte ha qui nell’app: disponibile, nuovo arrivo, noleggiato o venduto. Dopo aver importato l’Excel premi «Aggiorna stati sul sito».'}[sitoVista])+'</div>';
+  if(sitoVista!=='vet'&&sitoVista!=='tra'&&sitoVista!=='sta') h+='<input id="sito-q" class="pz-cerca" type="search" placeholder="Cerca per modello, matricola o numero…" value="'+pzE(sitoQ)+'" oninput="sitoQ=this.value;render()" style="margin-bottom:0">';
   if(sitoLavoro) h+='<div class="pz-msg" style="background:#FFF6DD;color:#7a5600">'+pzE(sitoLavoro)+'</div>';
   if(sitoMsg) h+='<div class="pz-msg" style="background:#EAF3DE;color:#2e5d1e">'+pzE(sitoMsg)+'</div>';
   if(sitoErr) h+='<div class="pz-msg">'+pzE(sitoErr)+'</div>';
@@ -4843,6 +4843,7 @@ function renderSito(){
   h+='</div>';
   if(!d) return h+'<div class="empty-state">'+(sitoCarico?'Un momento…':'Non ho ancora l\'elenco delle schede del sito.')+'</div>';
   if(!pianos.length) h+='<div class="empty-state">L\'elenco dei pianoforti è vuoto: importa il file Excel dalla sezione Excel.</div>';
+  if(sitoVista==='sta') return h+renderSitoStati()+'<div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px">versione '+SITO_VERSIONE+'</div>';
   if(sitoVista==='tra') return h+renderSitoTrasporti()+'<div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px">versione '+SITO_VERSIONE+'</div>';
   if(sitoVista==='vet') return h+renderSitoVetrine(d)+'<div style="font-size:11px;color:#aaa;text-align:center;margin-top:8px">versione '+SITO_VERSIONE+'</div>';
   var q=sitoQ.trim().toLowerCase(),lista=g[sitoVista];
@@ -4983,6 +4984,63 @@ function renderSitoTrasporti(){
     h+='<button class="btn-primary" style="margin-top:6px;padding:7px 10px;font-size:13px'+(sitoTraLavoro?';opacity:.55':'')+'" onclick="sitoTraSalva('+f.id+')"'+(sitoTraLavoro?' disabled':'')+'>'+(sitoTraLavoro?'Un momento…':(cambiato?'Salva sul sito *':'Salva sul sito'))+'</button>';
     h+='</div></div>';
   });
+  return h;
+}
+
+
+/* --- Stati: sul sito ogni scheda mostra lo stato che il pianoforte ha qui nell'app
+   (disponibile, nuovo arrivo, noleggiato, venduto). L'elenco sta sul sito nel tag
+   "pp-stati", che le pagine leggono da sole. Formato: a:nome,nome;d:...;n:...;v:...
+   dove a = nuovo arrivo, d = disponibile, n = noleggiato, v = venduto e "nome" e'
+   l'ultima parte dell'indirizzo della scheda. In riparazione: non si mostra. --- */
+var sitoSta=null,sitoStaLavoro=false,sitoStaProvato=false;
+function sitoStaCalcola(){
+  var d=sitoLeggi(),o={a:[],d:[],n:[],v:[],fuori:0};
+  if(!d) return o;
+  var per={},anno=String(new Date().getFullYear());
+  pianos.forEach(function(p){ var k=sitoNorm(p.matricola); if(k) (per[k]=per[k]||[]).push(p); });
+  d.schede.forEach(function(s){
+    if(s.st!=='publish') return;
+    var m=String(s.u||'').match(/\/prodotto\/([a-z0-9-]+)/),ps=per[sitoNorm(s.m)];
+    if(!m||!ps||ps.length!==1){ o.fuori++; return; }
+    var p=ps[0],st=p.stato==='N'?'n':p.stato==='V'?'v':p.stato==='D'?(String(p.annoAcq||'').trim()===anno?'a':'d'):'';
+    if(!st){ o.fuori++; return; }
+    o[st].push(m[1]);
+  });
+  ['a','d','n','v'].forEach(function(k){ o[k].sort(); });
+  return o;
+}
+function sitoStaTesto(o){ return ['a','d','n','v'].map(function(k){return k+':'+o[k].join(',');}).join(';'); }
+function sitoStaOrdina(t){
+  var o={a:[],d:[],n:[],v:[]};
+  String(t||'').split(';').forEach(function(s){ var k=s.split(':'); if(o[k[0]]&&k[1]) o[k[0]]=k[1].split(',').filter(function(x){return x;}).sort(); });
+  return sitoStaTesto(o);
+}
+function sitoStaQuanti(){ var o=sitoStaCalcola(); return o.a.length+o.d.length+o.n.length+o.v.length; }
+async function sitoStaCarica(){
+  if(sitoStaLavoro) return;
+  sitoStaLavoro=true; sitoStaProvato=true;
+  try{ var j=await sitoChiama({azione:'sito_stati'}); sitoSta=String(j.testo||''); sitoErr=''; }
+  catch(e){ sitoErr=String(e&&e.message||e); }
+  sitoStaLavoro=false; if(currentTab==='sito') render();
+}
+async function sitoStaSalva(){
+  if(sitoStaLavoro) return;
+  sitoStaLavoro=true; sitoMsg=''; sitoErr=''; render();
+  try{ var j=await sitoChiama({azione:'sito_stati',testo:sitoStaTesto(sitoStaCalcola())}); sitoSta=String(j.testo||''); sitoMsg='Stati aggiornati. Sul sito compaiono entro cinque minuti.'; }
+  catch(e){ sitoErr=String(e&&e.message||e); }
+  sitoStaLavoro=false; render();
+}
+function renderSitoStati(){
+  var o=sitoStaCalcola(),h='';
+  if(sitoSta===null&&!sitoStaProvato&&sitoCollegato()) setTimeout(sitoStaCarica,50);
+  var riga=function(colore,nome,n){ return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:0.5px solid #f0f0f0"><span style="flex:none;width:10px;height:10px;border-radius:50%;background:'+colore+'"></span><span style="flex:1;font-size:13.5px">'+nome+'</span><b style="font-size:14px">'+n+'</b></div>'; };
+  h+='<div class="card"><div class="section-title">Cosa uscirà sul sito</div>';
+  h+=riga('#1faa59','Disponibile',o.d.length)+riga('#f5c400','Nuovo arrivo (acquistati nel '+new Date().getFullYear()+', in deposito)',o.a.length)+riga('#f08a00','Noleggiato',o.n.length)+riga('#d0182b','Venduto',o.v.length);
+  h+='<div class="pn-nota" style="margin:10px 0 0">'+(o.fuori?o.fuori+' schede del sito restano come sono oggi: non hanno la matricola, non sono nell’app, oppure il pianoforte è in riparazione.':'Tutte le schede del sito sono abbinate a un pianoforte dell’app.')+'</div></div>';
+  var uguale=sitoSta!==null&&sitoStaOrdina(sitoSta)===sitoStaTesto(o);
+  h+='<div class="pn-nota" style="margin:0 0 8px;text-align:center">'+(sitoSta===null?(sitoStaLavoro||!sitoStaProvato?'Leggo gli stati dal sito…':'Non sono riuscito a leggere gli stati dal sito.'):uguale?'Il sito è già allineato all’app.':sitoSta?'Il sito non è allineato: premi il tasto qui sotto.':'Sul sito gli stati non sono ancora stati inviati.')+'</div>';
+  h+='<button class="btn-primary" style="margin-top:6px'+(sitoStaLavoro?';opacity:.55':'')+'" onclick="sitoStaSalva()"'+(sitoStaLavoro?' disabled':'')+'>'+(sitoStaLavoro?'Un momento…':'Aggiorna stati sul sito')+'</button>';
   return h;
 }
 
