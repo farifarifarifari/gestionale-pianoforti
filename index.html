@@ -5003,7 +5003,7 @@ function sitoStaCalcola(){
     if(s.st!=='publish') return;
     var m=String(s.u||'').match(/\/prodotto\/([a-z0-9-]+)/),ps=per[sitoNorm(s.m)];
     if(!m||!ps||ps.length!==1){ o.fuori++; return; }
-    var p=ps[0],st=p.stato==='N'?'n':p.stato==='V'?'v':p.stato==='D'?(String(p.annoAcq||'').trim()===anno?'a':'d'):'';
+    var p=ps[0],st=p.stato==='N'?'n':p.stato==='V'?'v':p.stato==='D'?(String(p.annoAcq||'').trim().slice(-2)===anno.slice(-2)?'a':'d'):'';
     if(!st){ o.fuori++; return; }
     o[st].push(m[1]);
   });
