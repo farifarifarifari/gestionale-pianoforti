@@ -4701,15 +4701,17 @@ try{var ftSalvato=lsGet('pf_foto_indice'); if(ftSalvato) ftIndice=JSON.parse(ftS
    e la crea copiando la scheda di un pianoforte dello stesso modello: cambiano solo
    matricola, anno, foto e prezzo. Il sito si legge e si scrive attraverso il ponte
    (lo stesso della prima nota): la chiave di WordPress sta la', non qui. */
-var SITO_VERSIONE='27 dicembre, n. 5',SITO_ORE=6;
+var SITO_VERSIONE='27 dicembre, n. 6',SITO_ORE=6;
 var sitoDati=null,sitoMap=null,sitoChiavi={},sitoCarico=false,sitoErr='',sitoMsg='',sitoVista='da',sitoScelti={},sitoLavoro='',sitoCopia={},sitoQ='',sitoProvato=0;
 var ssPiano=null,ssPrezzo=null,ssMsg='',ssErr='',ssLavoro='';
 function sitoNorm(s){return String(s==null?'':s).toUpperCase().replace(/[^A-Z0-9]/g,'');}
 function sitoCollegato(){return !!lsGet('pf_gtoken')&&tokenBuono();}
 function sitoLeggi(){ if(!sitoDati){ try{var d=lsGet('pf_sito'); if(d) sitoDati=JSON.parse(d);}catch(e){} } return sitoDati; }
 function sitoSalva(){ sitoMap=null; sitoChiavi={}; lsSet('pf_sito',JSON.stringify(sitoDati)); }
-function sitoMappa(){ var d=sitoLeggi(); if(!d) return null; if(!sitoMap){ sitoMap={}; d.schede.forEach(function(s){var k=sitoNorm(s.m); if(k&&!sitoMap[k]) sitoMap[k]=s;}); } return sitoMap; }
-function sitoDi(p){ var m=sitoMappa(),k=sitoNorm(p.matricola); return (m&&k)?(m[k]||null):null; }
+function sitoMappa(){ var d=sitoLeggi(); if(!d) return null; if(!sitoMap){ sitoMap={}; d.schede.forEach(function(s){var k=sitoNorm(s.m); if(k&&!sitoMap[k]) sitoMap[k]=s; var q=String(s.k||'').replace(/[^0-9]/g,''); if(!k&&q&&!sitoMap['#'+q]) sitoMap['#'+q]=s;}); } return sitoMap; }
+/* La scheda si riconosce dalla matricola. Solo se il pianoforte non ce l'ha (o se la scheda
+   era stata pubblicata quando non l'aveva) vale il numero progressivo del foglio. */
+function sitoDi(p){ var m=sitoMappa(); if(!m) return null; var k=sitoNorm(p.matricola); return (k&&m[k])||m['#'+p.numero]||null; }
 /* Rilegge il sito da solo quando l'elenco manca o ha piu' di qualche ora. */
 function sitoServe(){
   var d=sitoLeggi();
@@ -4777,7 +4779,7 @@ function sitoGruppi(){
       if(n>0&&n>sitoFotoSulSito(p,s)) g.agg.push({p:p,s:s,n:n,stato:'pronto'});
     } else if(n>0||p.stato==='D'){
       var tpl=sitoModello(p);
-      g.da.push({p:p,n:n,tpl:tpl,stato:!sitoNorm(p.matricola)?'matricola':!n?'foto':!tpl?'modello':'pronto'});
+      g.da.push({p:p,n:n,tpl:tpl,stato:!n?'foto':!tpl?'modello':'pronto'});
     }
   });
   var ord={pronto:0,modello:1,foto:2,matricola:3};
@@ -4797,7 +4799,7 @@ function sitoTendinaCopia(p){
 async function sitoManda(p,s,tpl,prezzo){
   if(!ftIndice) await ftCaricaIndice();
   var c=ftIndice&&ftIndice.cartelle[ftChiave(p)];
-  var corpo={azione:'sito_pubblica',cartella:c?c.id:'',piano:{marca:(p.marca||'').trim(),modello:p.modello||'',matricola:String(p.matricola||'').trim(),anno:String(p.annoCostr||'').trim()}};
+  var corpo={azione:'sito_pubblica',cartella:c?c.id:'',piano:{marca:(p.marca||'').trim(),modello:p.modello||'',matricola:String(p.matricola||'').trim(),numero:p.numero,anno:String(p.annoCostr||'').trim()}};
   if(s) corpo.id=s.id; else corpo.modello=tpl.id;
   if(prezzo!==undefined) corpo.prezzo=prezzo;
   var j=await sitoChiama(corpo),d=sitoLeggi();
@@ -4998,10 +5000,10 @@ function sitoStaCalcola(){
   var d=sitoLeggi(),o={a:[],d:[],n:[],v:[],fuori:0};
   if(!d) return o;
   var per={},anno=String(new Date().getFullYear());
-  pianos.forEach(function(p){ var k=sitoNorm(p.matricola); if(k) (per[k]=per[k]||[]).push(p); });
+  pianos.forEach(function(p){ var k=sitoNorm(p.matricola); if(k) (per[k]=per[k]||[]).push(p); (per['#'+p.numero]=per['#'+p.numero]||[]).push(p); });
   d.schede.forEach(function(s){
     if(s.st!=='publish') return;
-    var m=String(s.u||'').match(/\/prodotto\/([a-z0-9-]+)/),ps=per[sitoNorm(s.m)];
+    var m=String(s.u||'').match(/\/prodotto\/([a-z0-9-]+)/),ps=per[sitoNorm(s.m)||('#'+String(s.k||'').replace(/[^0-9]/g,''))];
     if(!m||!ps||ps.length!==1){ o.fuori++; return; }
     var p=ps[0],st=p.stato==='N'?'n':p.stato==='V'?'v':p.stato==='D'?(String(p.annoAcq||'').trim().slice(-2)===anno.slice(-2)?'a':'d'):'';
     if(!st){ o.fuori++; return; }
@@ -5060,11 +5062,12 @@ function ssDisegna(){
   }
   var n=ftQuante(p)||0,tpl=s?null:sitoModello(p);
   h+='<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'+sitoBadge(p,1)+(s?'<a href="'+pzE(s.u)+'" target="_blank" rel="noopener" style="font-size:12.5px;color:#A01020;text-decoration:none">Apri la scheda sul sito</a>':'')+'</div>';
-  var blocco=!sitoNorm(p.matricola)?'Senza matricola non si può pubblicare.':(!s&&!n)?'Prima servono le foto: aggiungile qui sopra.':'';
+  var blocco=(!s&&!n)?'Prima servono le foto: aggiungile qui sopra.':'';
   if(blocco) h+='<div class="pn-nota" style="margin:0">'+blocco+'</div>';
   else{
     if(!s&&!tpl) h+='<div class="pn-nota" style="margin:0">Sul sito non c\'è una scheda di questo modello da copiare. Scegline una simile:</div>'+sitoTendinaCopia(p)+'<div style="height:10px"></div>';
-    if(!s&&tpl) h+='<div style="font-size:12px;color:#888;margin-bottom:8px">Copia la scheda: '+pzE(tpl.n)+(sitoCopia[p.numero]?' · <span style="color:#A01020;cursor:pointer" onclick="sitoScegliCopia('+p.numero+',\'\')">cambia</span>':'')+'</div>';
+    if(!s&&!sitoNorm(p.matricola)) h+='<div style="font-size:12px;color:#888;margin-bottom:8px">Senza matricola: la scheda resta legata al numero #'+p.numero+' e sul sito la matricola non compare.</div>';
+    if(!s&&tpl) h+='<div style="font-size:12px;color:#888;margin-bottom:8px">Copia la scheda:'+pzE(tpl.n)+(sitoCopia[p.numero]?' · <span style="color:#A01020;cursor:pointer" onclick="sitoScegliCopia('+p.numero+',\'\')">cambia</span>':'')+'</div>';
     var val=ssPrezzo!==null?ssPrezzo:(s?(s.pr||''):'');
     h+='<input id="ss-prezzo" type="text" inputmode="decimal" placeholder="Prezzo sul sito in euro (vuoto = non mostrato)" value="'+pzE(val)+'" oninput="ssPrezzo=this.value" style="width:100%;padding:10px;border:0.5px solid #e0e0e0;border-radius:8px;font-size:14px;margin-bottom:10px;font-family:inherit;box-sizing:border-box">';
     if(s||tpl) h+='<button class="btn-primary"'+(ssLavoro?' disabled style="opacity:.55"':'')+' onclick="ssPubblica()">'+(ssLavoro?pzE(ssLavoro):s?'Aggiorna sul sito':'Pubblica sul sito')+'</button>';
