@@ -288,6 +288,27 @@ Agenda
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
+// Rinnovo silenzioso dell'accesso Google. Questa stessa pagina viene aperta in una
+// cornice nascosta come indirizzo di ritorno di Google: in quel caso salva il permesso
+// nuovo, avvisa la pagina vera e si ferma qui, senza caricare il gestionale.
+(function(){
+  var h=window.location.hash||'';
+  if(h.indexOf('state=pfrinnovo')<0||window.self===window.top) return;
+  var ok=false;
+  try{
+    var p=new URLSearchParams(h.substring(1)),tok=p.get('access_token');
+    if(tok){
+      localStorage.setItem('pf_gtoken',tok);
+      var d=parseInt(p.get('expires_in')||'3600',10);
+      localStorage.setItem('pf_gtoken_scad',String(Date.now()+(d-120)*1000));
+      ok=true;
+    }
+  }catch(e){}
+  try{window.parent.postMessage({pfRinnovo:ok?'ok':'no'},window.location.origin);}catch(e){}
+  try{history.replaceState(null,'',window.location.pathname);}catch(e){}
+  try{window.stop();}catch(e){}
+  throw new Error('pagina di servizio per il rinnovo Google');
+})();
 const CLIENT_ID='267543971233-fsb8goidid2r97ddgii7lvn0ntl9fjnr.apps.googleusercontent.com';
 const SCOPE='https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/tasks';
 const MONTHS=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
@@ -311,11 +332,48 @@ function tokenBuono(){
   return Date.now() < (parseInt(s,10)||0);
 }
 
+// Rinnovo automatico: Google da' permessi di un'ora e non di piu'. Dieci minuti prima
+// della scadenza (o al rientro, se e' gia' scaduto) se ne chiede uno nuovo in una cornice
+// nascosta con prompt=none: se l'account Google e' aperto nel browser arriva senza
+// mostrare nulla, altrimenti resta tutto com'era e vale il login di sempre.
+var pfRinnovoInCorso=false,pfRinnovoUltimo=0;
+function pfRinnovaToken(){
+  if(pfRinnovoInCorso||Date.now()-pfRinnovoUltimo<5*60*1000) return;
+  if(lsGet('pf_gcollegato')!=='1'||!document.body) return;
+  pfRinnovoInCorso=true;pfRinnovoUltimo=Date.now();
+  var params=new URLSearchParams({client_id:CLIENT_ID,redirect_uri:window.location.origin+window.location.pathname,response_type:'token',scope:SCOPE,include_granted_scopes:'true',prompt:'none',state:'pfrinnovo'});
+  var f=document.createElement('iframe'),t=null;
+  f.style.display='none';f.setAttribute('aria-hidden','true');
+  function fine(){pfRinnovoInCorso=false;window.removeEventListener('message',senti);clearTimeout(t);if(f.parentNode)f.parentNode.removeChild(f);}
+  function senti(ev){
+    if(ev.origin!==window.location.origin||!ev.data||!ev.data.pfRinnovo||ev.source!==f.contentWindow) return;
+    var esito=ev.data.pfRinnovo,prima=gToken;
+    fine();
+    if(esito==='ok'){
+      var d=lsGet('pf_gtoken');
+      if(d&&tokenBuono()){gToken=d;if(!prima){try{render();}catch(e){}}}
+    }
+  }
+  window.addEventListener('message',senti);
+  t=setTimeout(fine,20000);
+  f.src='https://accounts.google.com/o/oauth2/v2/auth?'+params.toString();
+  document.body.appendChild(f);
+}
+function pfControllaToken(){
+  var tok=lsGet('pf_gtoken'),s=parseInt(lsGet('pf_gtoken_scad')||'0',10);
+  if(tok&&s&&tokenBuono()&&gToken!==tok) gToken=tok; // rinnovato da un'altra scheda
+  if(lsGet('pf_gcollegato')!=='1') return;
+  if(!tok||!s||s-Date.now()<10*60*1000) pfRinnovaToken();
+}
+setInterval(pfControllaToken,60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)pfControllaToken();});
+setTimeout(pfControllaToken,1200);
+
 function load(){
   try{const d=lsGet('pf_pianos');if(d)pianos=JSON.parse(d);}catch(e){}
   try{const d=lsGet('pf_contatti');if(d)contatti=JSON.parse(d);}catch(e){}
   try{const d=lsGet('pf_sync');if(d)lastSync=d;}catch(e){}
-  try{const d=lsGet('pf_gtoken');if(d&&tokenBuono())gToken=d;else if(d){lsDel('pf_gtoken');lsDel('pf_gtoken_scad');}}catch(e){}
+  try{const d=lsGet('pf_gtoken');if(d&&tokenBuono()){gToken=d;lsSet('pf_gcollegato','1');}else if(d){lsSet('pf_gcollegato','1');lsDel('pf_gtoken');lsDel('pf_gtoken_scad');}}catch(e){}
   // Se il file dei pagamenti su Drive contiene registrazioni che qui non ci sono
   // (telefono nuovo, cache svuotata), le rimette dentro. Non cancella mai nulla.
   if(gToken) setTimeout(function(){ leggiPagamentiDaDrive().then(function(n){ if(n) render(); }); },1500);
@@ -324,7 +382,7 @@ function load(){
     const params=new URLSearchParams(hash.substring(1));
     const tok=params.get('access_token');
     if(tok){
-      gToken=tok;lsSet('pf_gtoken',tok);
+      gToken=tok;lsSet('pf_gtoken',tok);lsSet('pf_gcollegato','1');
       var durata=parseInt(params.get('expires_in')||'3600',10);
       lsSet('pf_gtoken_scad',String(Date.now()+(durata-120)*1000));
       history.replaceState(null,'',window.location.pathname);
@@ -552,7 +610,7 @@ async function syncContatti(){
   }
 }
 
-function disconnectGoogle(){if(!confirm('Disconnettere?'))return;gToken=null;lsDel('pf_gtoken');render();}
+function disconnectGoogle(){if(!confirm('Disconnettere?'))return;gToken=null;lsDel('pf_gtoken');lsDel('pf_gcollegato');render();}
 
 function parseCanone(notes){
   if(!notes)return null;
@@ -3375,7 +3433,7 @@ function prevMonthConcerti(){concertiMonth--;if(concertiMonth<0){concertiMonth=1
 function nextMonthConcerti(){concertiMonth++;if(concertiMonth>11){concertiMonth=0;concertiYear++;}render();}
 
 function clearContatti(){if(!confirm('Svuotare i contatti?'))return;contatti=[];lastSync=null;lsDel('pf_contatti');lsDel('pf_sync');render();}
-function clearAll(){if(!confirm('Svuotare tutto?'))return;pianos=[];contatti=[];lastSync=null;gToken=null;['pf_pianos','pf_contatti','pf_sync','pf_gtoken'].forEach(k=>lsDel(k));render();}
+function clearAll(){if(!confirm('Svuotare tutto?'))return;pianos=[];contatti=[];lastSync=null;gToken=null;['pf_pianos','pf_contatti','pf_sync','pf_gtoken','pf_gcollegato'].forEach(k=>lsDel(k));render();}
 
 
 /* ================= DIPENDENTI =================
