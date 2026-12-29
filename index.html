@@ -365,6 +365,22 @@ function pfControllaToken(){
   if(lsGet('pf_gcollegato')!=='1') return;
   if(!tok||!s||s-Date.now()<10*60*1000) pfRinnovaToken();
 }
+// Prima di ogni chiamata che ha bisogno di Google: se il permesso e' scaduto o manca,
+// prova a rinnovarlo subito e aspetta l'esito (al massimo 12 secondi) invece di
+// mandare a ricollegarsi a mano.
+function pfAssicuraToken(){
+  return new Promise(function(fatto){
+    var tok=lsGet('pf_gtoken'),s=parseInt(lsGet('pf_gtoken_scad')||'0',10);
+    if(tok&&(!s||Date.now()<s)){if(s&&gToken!==tok)gToken=tok;fatto(true);return;}
+    pfRinnovoUltimo=0;pfRinnovaToken();
+    var t0=Date.now();
+    (function aspetta(){
+      var d=lsGet('pf_gtoken'),buono=!!d&&!!lsGet('pf_gtoken_scad')&&tokenBuono();
+      if(buono||!pfRinnovoInCorso||Date.now()-t0>12000){if(buono)gToken=d;fatto(buono);return;}
+      setTimeout(aspetta,150);
+    })();
+  });
+}
 setInterval(pfControllaToken,60000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)pfControllaToken();});
 setTimeout(pfControllaToken,1200);
@@ -4017,6 +4033,7 @@ function pzCaricaSalvati(){
 async function pzAggiorna(){
   if(pzCarico) return;
   if(!PN_API){ pzMsg='La lettura in diretta non è ancora attiva: manca il via libera su Google (un clic, una volta sola). Intanto qui sotto c\'è l\'ultima lettura.'; render(); return; }
+  await pfAssicuraToken();
   var tok=lsGet('pf_gtoken');
   if(!tok||!tokenBuono()){ pzMsg='Prima collegati a Google dalla sezione Sincronizza, poi torna qui e riprova.'; render(); return; }
   pzCarico=true; pzMsg=''; render();
@@ -4302,6 +4319,7 @@ function pnGruppi(R,vista){
 }
 
 async function pnPonte(corpo){
+  await pfAssicuraToken();
   var tok=lsGet('pf_gtoken');
   if(!tok||!tokenBuono()) throw new Error('Prima collegati a Google dalla sezione Sincronizza, poi torna qui e riprova.');
   corpo.gtoken=tok;
@@ -4497,6 +4515,7 @@ function ftQuante(p){ if(!ftIndice) return null; var c=ftIndice.cartelle[ftChiav
 function ftBadge(p){ var n=ftQuante(p); if(n===null) return ''; return '<span class="badge '+(n?'badge-green':'badge-red')+'" style="margin-left:6px">'+(n?n+' foto':'senza foto')+'</span>'; }
 
 async function ftDrive(url,opt){
+  await pfAssicuraToken();
   var tok=lsGet('pf_gtoken');
   if(!tok||!tokenBuono()) throw new Error('Prima collegati a Google dalla sezione Sincronizza, poi torna qui.');
   opt=opt||{}; opt.headers=Object.assign({Authorization:'Bearer '+tok},opt.headers||{});
@@ -4801,6 +4820,7 @@ function sitoBadge(p,senzaMargine){
   return '<span style="'+st+';background:#EAF3DE;color:#2e5d1e">'+(s.st==='publish'?'sul sito':'sul sito (non visibile)')+'</span>';
 }
 async function sitoChiama(corpo){
+  await pfAssicuraToken();
   var tok=lsGet('pf_gtoken');
   if(!tok||!tokenBuono()) throw new Error('Collegati a Google da Sincronizza.');
   corpo.gtoken=tok;
