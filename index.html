@@ -4091,7 +4091,7 @@ function renderPrezzi(){
    in Cloud risulta gia' pagata in quei giorni, e solo dopo su quelle ancora aperte:
    altrimenti la seconda meta' non pagata sembra incassata (successo il 23/11/2026). */
 const PN_TAGLIO='2026-07-01';
-const PN_STOP=' SRL SNC SAS SPA SRLS DI DE DEL DELLA E C SOCIETA COOPERATIVA ASSOCIAZIONE THE ASD APS ETS SOC COOP AR RL A R L GMBH CO KG ';
+const PN_STOP=' SRL SNC PER IL LA LO LE GLI DEI DEGLI DELLE AL ALLA IN CON SAS SPA SRLS DI DE DEL DELLA E C SOCIETA COOPERATIVA ASSOCIAZIONE THE ASD APS ETS SOC COOP AR RL A R L GMBH CO KG ';
 var pnRis=null,pnStato='',pnErr='',pnVediOk=false,pnPdf=null,pnSalvando=false,pnCaricato=false,pnVista='in',pnSegnando='';
 
 function pnG(iso){var a=String(iso).slice(0,10).split('-');return Math.round(Date.UTC(+a[0],+a[1]-1,+a[2])/864e5);}
@@ -4132,7 +4132,7 @@ function pnIncrocia(mov,fatture,ricevute){
   var T=pnG(PN_TAGLIO);
   var inRate=function(lista){ var out=[]; (lista||[]).forEach(function(f){
     var tok=pnNorm(f.c).split(' ').filter(function(t){return t.length>=2&&PN_STOP.indexOf(' '+t+' ')<0;});
-    (f.r||[]).forEach(function(p){ if(!(+p.a>0)) return; out.push({num:String(f.n==null?'':f.n),fdate:String(f.d).slice(0,10),fj:pnG(f.d),cli:f.c||'',tok:tok,amt:+p.a,st:p.s,due:String(p.sc||f.d).slice(0,10),paid:String(p.p||'').slice(0,10),fid:f.id||'',rid:p.i||'',used:0}); });
+    (f.r||[]).forEach(function(p){ if(!(+p.a>0)||p.s==='reversed') return; out.push({num:String(f.n==null?'':f.n),fdate:String(f.d).slice(0,10),fj:pnG(f.d),cli:f.c||'',tok:tok,amt:+p.a,st:p.s,due:String(p.sc||f.d).slice(0,10),paid:String(p.p||'').slice(0,10),fid:f.id||'',rid:p.i||'',used:0}); });
   }); return out; };
   var rate=inRate(fatture),forn=inRate(ricevute);
   var BEN='B\\s*e\\s*n\\s*(?:e\\s*f\\s*i\\s*c\\s*i\\s*a\\s*r\\s*i\\s*o\\s*)?:';
@@ -4156,7 +4156,7 @@ function pnIncrocia(mov,fatture,ricevute){
   var ent=mov.filter(function(m){return m.in>0&&!/Sconto Canone/i.test(m.tipo);}).sort(function(a,b){return a.j-b.j;});
   ent.forEach(function(e){ e.ord=pulisci(ordinante(e.txt)); e.cau=pulisci(causale(e.txt)); e.liv='NESSUNA';
     var m=pnNorm(e.cau).match(/\b(?:FATTURA|FATT|FT)\s*(?:NUMERO|NUM|NR|N)?\s*(\d{1,3})\b/); if(m) e.nf=String(parseInt(m[1],10)); });
-  var finestra=function(r,e){return r.fj>=e.j-400&&r.fj<=e.j+60&&(r.st!=='paid'||!r.paid||Math.abs(pnG(r.paid)-e.j)<=45);};
+  var finestra=function(r,e){return r.fj>=e.j-400&&r.fj<=e.j+120&&(r.st!=='paid'||!r.paid||Math.abs(pnG(r.paid)-e.j)<=45);};
   ent.filter(function(e){return e.nf!=null;}).forEach(function(e){
     var c=rate.filter(function(r){return !r.used&&String(parseInt(r.num,10))===e.nf&&finestra(r,e)&&Math.abs(r.amt-e.in)<=1;});
     var giusti=c.filter(function(r){return uguale(r.amt,e.in);});
@@ -4165,6 +4165,17 @@ function pnIncrocia(mov,fatture,ricevute){
     var c=rate.filter(function(r){return !r.used&&uguale(r.amt,e.in)&&finestra(r,e)&&nomeok(r,e.ord);}); if(c.length) prendi(e,scegli(c,e),'CERTO'); });
   ent.filter(function(e){return e.liv==='NESSUNA'&&e.cau;}).forEach(function(e){
     var c=rate.filter(function(r){return !r.used&&uguale(r.amt,e.in)&&finestra(r,e)&&nomeok(r,e.cau);}); if(c.length) prendi(e,scegli(c,e),'CERTO'); });
+  /* La fattura e' gia' segnata pagata in Fatture in Cloud proprio quel giorno e per quell'importo, ma a un altro nome
+     (paga un genitore, una ditta, o il nome in banca e' scritto diverso): vale, se non ci sono doppioni. */
+  ent.filter(function(e){return e.liv==='NESSUNA';}).forEach(function(e){
+    var c=rate.filter(function(r){return !r.used&&gia(r)&&Math.abs(pnG(r.paid)-e.j)<=1&&uguale(r.amt,e.in);});
+    var stessi=ent.filter(function(x){return x.liv==='NESSUNA'&&uguale(x.in,e.in)&&Math.abs(x.j-e.j)<=1;});
+    if(c.length!==1||stessi.length!==1) return;
+    var altro=!nomeok(c[0],e.ord+' '+e.cau); prendi(e,c[0],'CERTO'); if(altro&&e.ord) e.nota='pagata da '+pnTit(e.ord); });
+  /* Stesso nome e fattura segnata pagata in quei giorni, ma importo diverso (es. 760 in banca, 730 in fattura). */
+  ent.filter(function(e){return e.liv==='NESSUNA'&&(e.ord||e.cau);}).forEach(function(e){
+    var c=rate.filter(function(r){return !r.used&&gia(r)&&Math.abs(pnG(r.paid)-e.j)<=3&&nomeok(r,e.ord+' '+e.cau);});
+    if(c.length===1) prendi(e,c[0],'CERTO diverso'); });
   ent.filter(function(e){return e.liv==='NESSUNA';}).forEach(function(e){
     var c=rate.filter(function(r){return !r.used&&uguale(r.amt,e.in)&&r.fj>=e.j-75&&r.fj<=e.j+45&&finestra(r,e);});
     var stessi=ent.filter(function(x){return x.liv==='NESSUNA'&&uguale(x.in,e.in)&&Math.abs(x.j-e.j)<=75;});
@@ -4198,6 +4209,10 @@ function pnIncrocia(mov,fatture,ricevute){
     var c=forn.filter(function(r){return !r.used&&uguale(r.amt,e.out)&&finU(r,e)&&r.tok.some(function(k){return k.length>=4&&so.indexOf(k)>=0;});});
     if(c.length) prendi(e,scegli(c,e),'CERTO'); });
   daCercare.filter(function(e){return e.liv==='NESSUNA';}).forEach(function(e){
+    var c=forn.filter(function(r){return !r.used&&gia(r)&&Math.abs(pnG(r.paid)-e.j)<=1&&uguale(r.amt,e.out);});
+    var stessi=daCercare.filter(function(x){return x.liv==='NESSUNA'&&uguale(x.out,e.out)&&Math.abs(x.j-e.j)<=1;});
+    if(c.length===1&&stessi.length===1) prendi(e,c[0],'CERTO'); });
+  daCercare.filter(function(e){return e.liv==='NESSUNA';}).forEach(function(e){
     var c=forn.filter(function(r){return !r.used&&uguale(r.amt,e.out)&&r.fj>=e.j-90&&r.fj<=e.j+20&&finU(r,e);});
     var stessi=daCercare.filter(function(x){return x.liv==='NESSUNA'&&uguale(x.out,e.out)&&Math.abs(x.j-e.j)<=60;});
     if(c.length===1&&stessi.length===1) proponi(e,c[0]); });
@@ -4210,7 +4225,7 @@ function pnIncrocia(mov,fatture,ricevute){
   var nomiF=Object.keys(fornitori).sort();
   daCercare.filter(function(e){return e.liv==='NESSUNA';}).forEach(function(e){ acconto(e,forn,e.out,e.chi+' '+e.cau,800);
     for(var i=0;i<nomiF.length;i++){ if(nomeok(fornitori[nomiF[i]],e.chi+' '+e.cau)){ e.noto=nomiF[i]; break; } } });
-  var copia=function(e,imp){return {acc:e.acc||'',date:e.date,imp:imp,tipo:e.tipo,ord:e.ord||e.chi||'',cau:e.cau,liv:e.liv,num:e.num,fdate:e.fdate,cli:e.cli,st:e.st,ramt:e.ramt,fid:e.fid,rid:e.rid,noto:e.noto?1:0,banca:e.banca?1:0};};
+  var copia=function(e,imp){return {acc:e.acc||'',nota:e.nota||'',date:e.date,imp:imp,tipo:e.tipo,ord:e.ord||e.chi||'',cau:e.cau,liv:e.liv,num:e.num,fdate:e.fdate,cli:e.cli,st:e.st,ramt:e.ramt,fid:e.fid,rid:e.rid,noto:e.noto?1:0,banca:e.banca?1:0};};
   var aperte=function(lista){return lista.filter(function(r){return r.fj>=T&&r.st!=='paid'&&!r.used;}).sort(function(a,b){return a.fj-b.fj;}).map(function(r){return {num:r.num,fdate:r.fdate,due:r.due,amt:r.amt,cli:r.cli};});};
   var ultima=(fatture||[]).reduce(function(a,f){var d=String(f.d).slice(0,10); return (!a||d>a.d||(d===a.d&&+f.n>+a.n))?{d:d,n:f.n}:a;},null);
   var gg=mov.map(function(m){return m.j;});
@@ -4291,7 +4306,7 @@ function pnReportHtml(R){
   var spunta=function(g){return g.sp.slice().reverse().map(function(x){return '<tr><td '+td+'>'+pnIt(x.date)+'</td><td '+td+'><b>'+e(x.cli)+'</b>'+(x.liv==='CERTO diverso'?'<br><span style="color:#666;font-size:8.5px">in banca '+pnEur(x.imp)+', in fattura '+pnEur(x.ramt)+'</span>':'')+'</td><td '+tn+'>'+pnEur(x.imp)+'</td><td '+td+'>n. '+e(x.num)+' del '+pnIt(x.fdate,1)+'</td></tr>';})
     .concat(g.dc.map(function(x){return '<tr><td '+td+'>'+pnIt(x.date)+'</td><td '+td+'><b>'+e(pnTit(x.ord))+'</b><br><span style="color:#666;font-size:8.5px">DA CONFERMARE: stesso importo della fattura di '+e(x.cli)+'</span></td><td '+tn+'>'+pnEur(x.imp)+'</td><td '+td+'>n. '+e(x.num)+' del '+pnIt(x.fdate,1)+'?</td></tr>';}));};
   var aperte=function(a){return a.map(function(x){return '<tr><td '+td+'>n. '+e(x.num)+' del '+pnIt(x.fdate)+'</td><td '+td+'><b>'+e(x.cli)+'</b></td><td '+td+'>'+pnIt(x.due,1)+(x.due<R.fatto?' \u00b7 scaduta':'')+'</td><td '+tn+'>'+pnEur(x.amt)+'</td></tr>';});};
-  var posto=function(a){return a.slice().reverse().map(function(x){return '<tr><td '+td+'>'+pnIt(x.date)+'</td><td '+td+'>'+e(x.cli)+'</td><td '+tn+'>'+pnEur(x.imp)+'</td><td '+td+'>n. '+e(x.num)+'</td></tr>';});};
+  var posto=function(a){return a.slice().reverse().map(function(x){return '<tr><td '+td+'>'+pnIt(x.date)+'</td><td '+td+'>'+e(x.cli)+(x.nota?' <span style="color:#666;font-size:8.5px">'+e(x.nota)+'</span>':'')+(x.liv==='CERTO diverso'?' <span style="color:#666;font-size:8.5px">in banca '+pnEur(x.imp)+', in fattura '+pnEur(x.ramt)+'</span>':'')+'</td><td '+tn+'>'+pnEur(x.imp)+'</td><td '+td+'>n. '+e(x.num)+'</td></tr>';});};
   var g=pnGruppi(R,'in'),ul=R.ultima?'n. '+e(R.ultima.n)+' del '+pnIt(R.ultima.d,1):'';
   var h='<html><head><meta charset="utf-8"></head><body style="font-family:Arial,Helvetica,sans-serif;color:#111">';
   h+='<h1 style="font-size:20px;margin:0 0 4px">Controllo prima nota</h1><div style="font-size:10px;color:#555;margin-bottom:12px">Banca Fineco contro Fatture in Cloud \u00b7 dal '+pnIt(R.dal,1)+' al '+pnIt(R.al,1)+' \u00b7 fatto il '+pnIt(R.fatto,1)+' \u00b7 file '+e(R.file||'')+'</div>';
@@ -4313,7 +4328,7 @@ function pnReportHtml(R){
     h+=h2('Uscite a posto','#2e7d32')+tab(['Uscita','Fornitore','\u20ac','Fattura'],posto(u.ok));
     h+=h2('Tasse, banca e stipendi','#555')+nota('Non cercano una fattura.')+tab(['Data','Cosa','\u20ac',''],u.banca.map(function(x){return '<tr><td '+td+'>'+pnIt(x.date)+'</td><td '+td+'>'+e(x.tipo)+'</td><td '+tn+'>'+pnEur(x.imp)+'</td><td '+td+'>'+e(x.cau||x.ord)+'</td></tr>';}));
   }
-  h+='<div style="font-size:9px;color:#555;border-top:1px solid #999;padding-top:8px;margin-top:10px">Un movimento \u00e8 "a posto" solo se coincidono il numero di fattura scritto in causale, oppure il nome e l\'importo al centesimo. Quando una fattura ha pi\u00f9 rate uguali, l\'incasso va prima sulla rata gi\u00e0 segnata pagata in quei giorni. I contanti in banca non compaiono.</div></body></html>';
+  h+='<div style="font-size:9px;color:#555;border-top:1px solid #999;padding-top:8px;margin-top:10px">Un movimento \u00e8 "a posto" solo se coincidono il numero di fattura scritto in causale, oppure il nome e l\'importo al centesimo. Vale anche la fattura che in Fatture in Cloud \u00e8 gi\u00e0 segnata pagata proprio quel giorno per quell\'importo, pure se intestata a un altro nome. Quando una fattura ha pi\u00f9 rate uguali, l\'incasso va prima sulla rata gi\u00e0 segnata pagata in quei giorni. I contanti in banca non compaiono.</div></body></html>';
   return h;
 }
 /* Il PDF lo fabbrica il ponte; su Drive lo carica l'app con il suo permesso (solo i file suoi). */
@@ -4375,10 +4390,10 @@ function renderPrimaNota(){
   h+='<div class="card"><div class="section-title" style="color:#c2571a">'+(out?'Fatture fornitori senza uscita in banca':'Fatture senza incasso in banca')+' \u00b7 '+g.aperte.length+'</div><div class="pn-nota">'+(out?'Rate dei fornitori non pagate di cui in banca non c\'\u00e8 traccia: da pagare, o pagate in contanti.':'Rate dal 1\u00b0 luglio che risultano non pagate e di cui in banca non c\'\u00e8 traccia. Possono essere contanti, non ancora scadute, o davvero da sollecitare.')+'</div>';
   h+=g.aperte.map(function(x){var sc=x.due<R.fatto; return riga('<b>'+pzE(x.cli)+'</b><i>fattura n. '+pzE(x.num)+' del '+pnIt(x.fdate)+' \u00b7 scadenza '+pnIt(x.due,1)+'</i>','<b>'+pnEur(x.amt)+'</b><span class="badge '+(sc?'badge-red':'badge-green')+'">'+(sc?'scaduta':'non ancora')+'</span>');}).join('')+(g.aperte.length?'':'<div class="pn-nota">Nessuna.</div>')+'</div>';
   h+='<div class="card"><div class="section-title" style="color:#2e7d32;cursor:pointer" onclick="pnVediOk=!pnVediOk;render()">A posto \u00b7 '+g.ok.length+' \u00b7 '+pnEur(pnSomma(g.ok,'imp'))+' \u20ac \u00b7 '+(pnVediOk?'nascondi':'tocca per vederli')+'</div>';
-  if(pnVediOk) h+=g.ok.slice().reverse().map(function(x){return riga('<b>'+pzE(x.cli)+'</b><i>'+pnIt(x.date)+' \u00b7 fattura n. '+pzE(x.num)+(x.segnata?' \u00b7 spuntata adesso':'')+'</i>','<b>'+pnEur(x.imp)+'</b>');}).join('');
+  if(pnVediOk) h+=g.ok.slice().reverse().map(function(x){return riga('<b>'+pzE(x.cli)+'</b><i>'+pnIt(x.date)+' \u00b7 fattura n. '+pzE(x.num)+(x.nota?' \u00b7 '+pzE(x.nota):'')+(x.liv==='CERTO diverso'?' \u00b7 in fattura '+pnEur(x.ramt):'')+(x.segnata?' \u00b7 spuntata adesso':'')+'</i>','<b>'+pnEur(x.imp)+'</b>');}).join('');
   h+='</div>';
   if(out&&g.banca.length) h+='<div class="card"><div class="section-title">Tasse, banca e stipendi \u00b7 '+g.banca.length+' \u00b7 '+pnEur(pnSomma(g.banca,'imp'))+' \u20ac</div><div class="pn-nota">Non cercano una fattura.</div>'+g.banca.map(function(x){return riga('<b>'+pzE(x.tipo)+'</b><i>'+pnIt(x.date)+(x.cau?' \u00b7 '+pzE(x.cau):'')+'</i>','<b>'+pnEur(x.imp)+'</b>');}).join('')+'</div>';
-  h+='<div style="font-size:11.5px;color:#999;line-height:1.5;padding:4px 4px 20px">Un movimento \u00e8 \u201ca posto\u201d solo se coincidono il numero di fattura scritto in causale, oppure il nome e l\'importo al centesimo. Se una fattura ha pi\u00f9 rate uguali, l\'incasso va prima sulla rata gi\u00e0 segnata pagata. I contanti in banca non compaiono.</div>';
+  h+='<div style="font-size:11.5px;color:#999;line-height:1.5;padding:4px 4px 20px">Un movimento \u00e8 \u201ca posto\u201d solo se coincidono il numero di fattura scritto in causale, oppure il nome e l\'importo al centesimo. Vale anche la fattura gi\u00e0 segnata pagata proprio quel giorno per quell\'importo, pure se intestata a un altro nome. Se una fattura ha pi\u00f9 rate uguali, l\'incasso va prima sulla rata gi\u00e0 segnata pagata. I contanti in banca non compaiono.</div>';
   return h;
 }
 
